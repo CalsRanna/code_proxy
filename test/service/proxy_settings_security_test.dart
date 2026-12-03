@@ -188,6 +188,51 @@ void main() {
     expect(profile['disableNonessentialServices'], isTrue);
   });
 
+  test('Claude Desktop 3P profile 同步 Auto mode 服务端检查开关', () async {
+    final normalDirectory = Directory(p.join(tempDirectory.path, 'Claude'));
+    final threepDirectory = Directory(p.join(tempDirectory.path, 'Claude-3p'));
+    await normalDirectory.create(recursive: true);
+    final service = ClaudeDesktopSettingService(
+      paths: ClaudeDesktopConfigPaths(
+        normalConfigDir: normalDirectory.path,
+        threepConfigDir: threepDirectory.path,
+      ),
+    );
+    final profileFile = File(
+      p.join(
+        threepDirectory.path,
+        'configLibrary',
+        '00000000-0000-4000-8000-0000c0de0001.json',
+      ),
+    );
+
+    // 默认与 Anthropic 官方一致：未设置时为开启
+    await service.updateProxySetting(authToken: 'cp-test-token', port: 9123);
+    var profile =
+        jsonDecode(await profileFile.readAsString()) as Map<String, dynamic>;
+    expect(profile['inferenceGatewayAutoModeServerChecks'], isTrue);
+
+    // 显式传 false 覆盖偏好中的值（OpenAI 格式端点需要关掉）
+    await service.updateProxySetting(
+      authToken: 'cp-test-token',
+      port: 9123,
+      autoModeServerChecks: false,
+    );
+    profile =
+        jsonDecode(await profileFile.readAsString()) as Map<String, dynamic>;
+    expect(profile['inferenceGatewayAutoModeServerChecks'], isFalse);
+
+    // 再显式传 true 覆盖回来
+    await service.updateProxySetting(
+      authToken: 'cp-test-token',
+      port: 9123,
+      autoModeServerChecks: true,
+    );
+    profile =
+        jsonDecode(await profileFile.readAsString()) as Map<String, dynamic>;
+    expect(profile['inferenceGatewayAutoModeServerChecks'], isTrue);
+  });
+
   test('Claude Code 配置损坏时拒绝覆盖原文件', () async {
     final settingsFile = File(p.join(tempDirectory.path, 'settings.json'));
     const malformed = '{"hooks": [';
@@ -281,10 +326,8 @@ void main() {
     expect(profileJson['inferenceGatewayApiKey'], token);
     expect(profileJson['inferenceGatewayBaseUrl'], 'http://localhost:$port');
     expect(profileJson['deploymentDisplayName'], 'Code Proxy');
-    // 代理无法透传 safeguards / safeguard_results，必须关掉服务端检查，
-    // 否则每个新会话都会弹出「Auto mode switched to its built-in safety
-    // check」卡片。
-    expect(profileJson['inferenceGatewayAutoModeServerChecks'], isFalse);
+    // 默认值与 Anthropic 官方一致（开启），且必须原样写进 profile。
+    expect(profileJson['inferenceGatewayAutoModeServerChecks'], isTrue);
     final normalJson = jsonDecode(await normalConfig.readAsString());
     expect(normalJson['mcpServers']['custom'], isTrue);
     expect(normalJson['deploymentMode'], '3p');

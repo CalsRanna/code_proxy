@@ -38,6 +38,7 @@ class _DesktopSettings extends Fake implements ClaudeDesktopSettingService {
     String? authToken,
     int? port,
     bool? backgroundDataCollection,
+    bool? autoModeServerChecks,
   }) async {
     await file.writeAsString('$authToken:$port');
     if (!entered.isCompleted) entered.complete();

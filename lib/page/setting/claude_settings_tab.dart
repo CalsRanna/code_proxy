@@ -64,10 +64,23 @@ class ClaudeSettingsTab extends StatelessWidget {
         ),
       );
     });
+    var autoModeServerChecksTile = Watch((context) {
+      return ListTile(
+        title: const Text('Auto mode 服务端检查'),
+        subtitle: const Text('让上游供应商裁决 Auto mode 的高风险操作，仅 anthropic 格式端点支持'),
+        trailing: ShadSwitch(
+          value: viewModel.autoModeServerChecks.value,
+          onChanged: (value) => viewModel.toggleAutoModeServerChecks(value),
+        ),
+        onTap: () => viewModel.toggleAutoModeServerChecks(
+          !viewModel.autoModeServerChecks.value,
+        ),
+      );
+    });
     var backgroundDataCollectionTile = Watch((context) {
       return ListTile(
         title: const Text('后台数据收集'),
-        subtitle: const Text('允许反馈收集、错误上报及遥测数据。'),
+        subtitle: const Text('允许反馈收集、错误上报及遥测数据'),
         trailing: ShadSwitch(
           value: viewModel.backgroundDataCollection.value,
           onChanged: (value) => viewModel.toggleBackgroundDataCollection(value),
@@ -109,6 +122,7 @@ class ClaudeSettingsTab extends StatelessWidget {
         apiTimeoutTile,
         clientAttributionTile,
         experimentalApiFeaturesTile,
+        autoModeServerChecksTile,
         backgroundDataCollectionTile,
         enableAgentTeamsTile,
         aiCommitAttributionTile,
