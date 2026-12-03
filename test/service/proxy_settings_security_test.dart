@@ -281,6 +281,10 @@ void main() {
     expect(profileJson['inferenceGatewayApiKey'], token);
     expect(profileJson['inferenceGatewayBaseUrl'], 'http://localhost:$port');
     expect(profileJson['deploymentDisplayName'], 'Code Proxy');
+    // 代理无法透传 safeguards / safeguard_results，必须关掉服务端检查，
+    // 否则每个新会话都会弹出「Auto mode switched to its built-in safety
+    // check」卡片。
+    expect(profileJson['inferenceGatewayAutoModeServerChecks'], isFalse);
     final normalJson = jsonDecode(await normalConfig.readAsString());
     expect(normalJson['mcpServers']['custom'], isTrue);
     expect(normalJson['deploymentMode'], '3p');

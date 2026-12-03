@@ -207,6 +207,17 @@ class ClaudeDesktopSettingService {
       'inferenceGatewayApiKey': token,
       'inferenceGatewayAuthScheme': 'bearer',
       'inferenceCredentialKind': 'static',
+      // Auto mode 的服务端检查：桌面端默认开启，会让 Claude Code 在每个
+      // Auto mode 请求里附带 `anthropic-beta: dangerous-tool-use-2026-09-03`
+      // 与 `safeguards` 字段，并要求上游在 message_delta 的
+      // `safeguard_results` 里回裁决。经本代理转发时，这两处必然丢失：
+      // OpenAI 格式端点按白名单重建请求体（不含 safeguards）并剥离
+      // anthropic-* 头，回程由 AnthropicSseWriter 手工拼装 message_delta
+      // （不含 safeguard_results）。拿不到裁决时 Claude Code 会退回内置
+      // 安全检查，并每个新会话弹一次「Auto mode switched to its built-in
+      // safety check」卡片。该键的优先级高于 Claude Code 的
+      // CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS，只能在这里关掉。
+      'inferenceGatewayAutoModeServerChecks': false,
       'disableDeploymentModeChooser': true,
       // 桌面端 UI（侧边栏底部、账户菜单头部、连接错误横幅）中
       // 显示的部署名称，替代默认的 provider 标签。
