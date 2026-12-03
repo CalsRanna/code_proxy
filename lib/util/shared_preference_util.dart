@@ -20,6 +20,7 @@ class SharedPreferenceUtil {
   final String _keyLaunchAtStartup = 'launch_at_startup';
   final String _keyNotificationEnabled = 'notification_enabled';
   final String _keyEnableAgentTeams = 'enable_agent_teams';
+  final String _keyAutoModeServerChecks = 'auto_mode_server_checks';
   final String _keyProxyAuthToken = 'proxy_auth_token';
 
   Future<String>? _proxyAuthTokenInitialization;
@@ -205,6 +206,21 @@ class SharedPreferenceUtil {
 
   Future<void> setEnableAgentTeams(bool value) async {
     await (await _preferences).setBool(_keyEnableAgentTeams, value);
+  }
+
+  /// Auto mode 服务端检查（ON = 由上游供应商裁决 Auto mode 的动作）。
+  ///
+  /// 默认值与 Anthropic 官方一致：`inferenceGatewayAutoModeServerChecks`
+  /// 在文档中的默认值是开启（"On unless you set it to `false`"）。
+  ///
+  /// 仅对 `anthropic` 格式端点有意义：OpenAI 格式端点的转换会丢弃
+  /// `safeguards` 与 `safeguard_results`，开启后只能退回内置检查并弹卡片。
+  Future<bool> getAutoModeServerChecks() async {
+    return (await _preferences).getBool(_keyAutoModeServerChecks) ?? true;
+  }
+
+  Future<void> setAutoModeServerChecks(bool value) async {
+    await (await _preferences).setBool(_keyAutoModeServerChecks, value);
   }
 
   // 客户端归属标识（ON = 附带客户端版本信息）

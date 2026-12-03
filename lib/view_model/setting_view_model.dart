@@ -52,6 +52,7 @@ class SettingViewModel {
   final clientAttribution = signal(true);
   final experimentalApiFeatures = signal(false);
   final enableAgentTeams = signal(false);
+  final autoModeServerChecks = signal(true);
   final aiCommitAttribution = signal(true);
   final size = signal(0);
   final auditRetainDays = signal(14);
@@ -87,6 +88,8 @@ class SettingViewModel {
         .getExperimentalApiFeatures();
 
     enableAgentTeams.value = await _preferences.getEnableAgentTeams();
+
+    autoModeServerChecks.value = await _preferences.getAutoModeServerChecks();
 
     aiCommitAttribution.value = await _preferences.getAiCommitAttribution();
 
@@ -216,6 +219,13 @@ class SettingViewModel {
     enableAgentTeams.value = value;
     await _preferences.setEnableAgentTeams(value);
     await _codeSettings.updateProxySetting();
+  }
+
+  Future<void> toggleAutoModeServerChecks(bool value) async {
+    autoModeServerChecks.value = value;
+    await _preferences.setAutoModeServerChecks(value);
+    // 只影响 Claude Desktop 3P profile（未安装时静默跳过）
+    await _desktopSettings.updateProxySetting();
   }
 
   Future<void> toggleAiCommitAttribution(bool value) async {

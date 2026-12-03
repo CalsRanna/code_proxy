@@ -131,11 +131,13 @@ class ClaudeDesktopSettingService {
     String? authToken,
     int? port,
     bool? backgroundDataCollection,
+    bool? autoModeServerChecks,
   }) => ProxySettingsFile.serialized(
     () => _updateProxySetting(
       authToken: authToken,
       port: port,
       backgroundDataCollection: backgroundDataCollection,
+      autoModeServerChecks: autoModeServerChecks,
     ),
   );
 
@@ -143,6 +145,7 @@ class ClaudeDesktopSettingService {
     String? authToken,
     int? port,
     bool? backgroundDataCollection,
+    bool? autoModeServerChecks,
   }) async {
     if (!isClaudeDesktopInstalled) return;
 
@@ -152,6 +155,8 @@ class ClaudeDesktopSettingService {
     final backgroundDataCollectionEnabled =
         backgroundDataCollection ??
         await instance.getBackgroundDataCollection();
+    final autoModeServerChecksEnabled =
+        autoModeServerChecks ?? await instance.getAutoModeServerChecks();
 
     // 在产生任何写入之前解析全部共享配置。损坏的用户配置必须让更新
     // 失败关闭，不能退化为空对象后覆盖原文件。
@@ -185,6 +190,7 @@ class ClaudeDesktopSettingService {
       resolvedPort,
       token,
       backgroundDataCollection: backgroundDataCollectionEnabled,
+      autoModeServerChecks: autoModeServerChecksEnabled,
     );
     await _writeJsonFile(_profilePath, profile);
 
@@ -200,6 +206,7 @@ class ClaudeDesktopSettingService {
     int port,
     String token, {
     required bool backgroundDataCollection,
+    required bool autoModeServerChecks,
   }) {
     return {
       'inferenceProvider': 'gateway',
@@ -210,14 +217,17 @@ class ClaudeDesktopSettingService {
       // Auto mode 的服务端检查：桌面端默认开启，会让 Claude Code 在每个
       // Auto mode 请求里附带 `anthropic-beta: dangerous-tool-use-2026-09-03`
       // 与 `safeguards` 字段，并要求上游在 message_delta 的
-      // `safeguard_results` 里回裁决。经本代理转发时，这两处必然丢失：
-      // OpenAI 格式端点按白名单重建请求体（不含 safeguards）并剥离
-      // anthropic-* 头，回程由 AnthropicSseWriter 手工拼装 message_delta
-      // （不含 safeguard_results）。拿不到裁决时 Claude Code 会退回内置
-      // 安全检查，并每个新会话弹一次「Auto mode switched to its built-in
-      // safety check」卡片。该键的优先级高于 Claude Code 的
-      // CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS，只能在这里关掉。
-      'inferenceGatewayAutoModeServerChecks': false,
+      // `safeguard_results` 里回裁决。
+      //
+      // 只有 `anthropic` 格式端点能原样透传这两处（请求体仅在模型名被改写
+      // 时才重建、头只剥离逐跳头、响应侧 null 走原始字节）。OpenAI 格式
+      // 端点按白名单重建请求体并剥离 `anthropic-*` 头，回程由
+      // AnthropicSseWriter 手工拼 message_delta，裁决必然丢失，开启只会
+      // 退回内置检查并每个新会话弹一次卡片。
+      //
+      // 默认值与 Anthropic 官方保持一致（开启），是否关闭由设置页决定。
+      // 该键的优先级高于 Claude Code 的 CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS。
+      'inferenceGatewayAutoModeServerChecks': autoModeServerChecks,
       'disableDeploymentModeChooser': true,
       // 桌面端 UI（侧边栏底部、账户菜单头部、连接错误横幅）中
       // 显示的部署名称，替代默认的 provider 标签。
