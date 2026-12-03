@@ -188,7 +188,7 @@ haiku_model: claude-haiku-4-5-20251001
 
 ## 从源码构建
 
-环境要求：Flutter 3.44.6（stable），Dart SDK ≥ 3.10.1。
+环境要求：Flutter 3.47.8（stable），Dart SDK ≥ 3.13（`tray_manager` 0.8.x 起底层换用 nativeapi，需 Flutter 3.47 及以上）。
 
 ```bash
 flutter pub get
