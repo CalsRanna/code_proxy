@@ -15,9 +15,10 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
-          # 锁定版本：代码使用 onReorderItem（3.44.0 引入），
-          # 且需与 release workflow 及本地开发版本保持一致
-          flutter-version: 3.44.6
+          # 锁定版本：tray_manager 0.8.x 起底层换用 nativeapi（Dart 3.13 /
+          # Flutter 3.47 起支持），且需与 release workflow 及本地开发版本保持
+          # 一致
+          flutter-version: 3.47.8
           cache: true
 
       - run: flutter pub get

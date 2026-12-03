@@ -20,7 +20,7 @@ flutter test test/service/proxy_server/routing/proxy_server_router_test.dart   #
 flutter test --name "断路器"                                                    # 按测试名过滤
 ```
 
-CI（`.github/workflows/ci.yml`）锁定 Flutter 3.44.6，顺序执行 `pub get → build_runner → analyze → test`。发版流程：打 `v*` tag 触发 release workflow，产出三平台压缩包，再由 tapster 发布 Homebrew cask / Scoop manifest。
+CI（`.github/workflows/ci.yml`）锁定 Flutter 3.47.8，顺序执行 `pub get → build_runner → analyze → test`。发版流程：打 `v*` tag 触发 release workflow，产出三平台压缩包，再由 tapster 发布 Homebrew cask / Scoop manifest。
 
 ## 架构
 
