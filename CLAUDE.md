@@ -67,6 +67,8 @@ CI（`.github/workflows/ci.yml`）锁定 Flutter 3.47.8，顺序执行 `pub get 
 
 `ProxyServerController` 串行执行启动、重启和退出。`start()` 只有在端口绑定成功后才调用 `ProxyClientSettingsService.update`，后者先对 `~/.claude/settings.json` 与 Claude Desktop 3P 文件做快照，任一写入失败则整体回滚。快照、写入、回滚与单独的配置更新共用串行队列。JSON 使用独立临时文件 + rename；Unix 下凭据落盘前设为 0600，替换及回滚保留原权限，新文件默认 0600。Claude Desktop 未安装（配置目录不存在）时静默跳过。
 
+Athena 与 pi 是**可选集成**，不在快照/回滚范围：写入失败只保留原文件并弹通知，不撤销已提交的 Claude 配置，也不停止已监听的代理。pi 侧 `PiSettingService` 只替换 `~/.pi/agent/models.json` 的 `providers["code-proxy"]`，其余 Provider 与 `$schema` 原样保留；目标目录不存在即跳过。pi 对该文件严格校验（未定义字段使整份文件失效），因此只能写文档字段；`baseUrl` 不带 `/v1`（pi 的 Anthropic 客户端自行拼接 `/v1/messages`），模型 ID 必须精确等于 `default_model` 的真实 ID 才能命中 mapper。内容未变化时不重写，避免抹掉用户手写注释。
+
 首选端口被占用时从 `preferences.getPort()` 起向后扫描最多 100 个端口，实际绑定端口回写偏好并同步到客户端配置。
 
 ### 协议转换

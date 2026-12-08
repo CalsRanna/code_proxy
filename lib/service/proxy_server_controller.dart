@@ -89,6 +89,14 @@ class ProxyServerController {
     return _clientSettings.updateAthena(authToken: authToken, port: port);
   });
 
+  /// 与 Athena 同理：pi 的模型列表与端口/令牌来自同一份默认模型配置。
+  Future<String?> syncPiSettings() => _lifecycle.run(() async {
+    final port = _proxyServer?.boundPort;
+    if (port == null) return null;
+    final authToken = await _preferences.getOrCreateProxyAuthToken();
+    return _clientSettings.updatePi(authToken: authToken, port: port);
+  });
+
   Future<ProxyServerService> _startConfiguredServer() async {
     ProxyServerService? server;
     try {

@@ -6,6 +6,7 @@ import 'package:code_proxy/model/default_model_config.dart';
 import 'package:code_proxy/service/athena_setting_service.dart';
 import 'package:code_proxy/service/claude_code_setting_service.dart';
 import 'package:code_proxy/service/claude_desktop_setting_service.dart';
+import 'package:code_proxy/service/pi_setting_service.dart';
 import 'package:code_proxy/service/proxy_client_settings_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -191,4 +192,59 @@ void main() {
     expect(await File(athena.settingsPath).exists(), isFalse);
     expect(await codeFile.readAsString(), 'original code');
   });
+
+  test(
+    'pi receives the same actual port and token after Claude commits',
+    () async {
+      final root = Directory('${dir.path}/.pi/agent');
+      await root.create(recursive: true);
+      final pi = PiSettingService(
+        rootDirectory: root.path,
+        readModelConfig: () => DefaultModelConfig.defaultConfig,
+        getPricing: (_) => null,
+      );
+      service = ProxyClientSettingsService(
+        code: _CodeSettings(codeFile),
+        desktop: desktop,
+        pi: pi,
+      );
+      await service.update(authToken: 'cp-shared', port: 9100);
+      final json = jsonDecode(await File(pi.settingsPath).readAsString());
+      final provider = json['providers']['code-proxy'] as Map;
+      expect(provider['baseUrl'], 'http://127.0.0.1:9100');
+      expect(provider['apiKey'], 'cp-shared');
+      expect(await codeFile.readAsString(), 'cp-shared:9100');
+      expect(await desktopFile.readAsString(), 'cp-shared:9100');
+    },
+  );
+
+  test(
+    'pi failure preserves its file, keeps Claude committed and reports warning',
+    () async {
+      final root = Directory('${dir.path}/.pi/agent');
+      await root.create(recursive: true);
+      final pi = PiSettingService(
+        rootDirectory: root.path,
+        readModelConfig: () => DefaultModelConfig.defaultConfig,
+      );
+      const content = '{"providers": [';
+      await File(pi.settingsPath).writeAsString(content);
+      var warnings = 0;
+      service = ProxyClientSettingsService(
+        code: _CodeSettings(codeFile),
+        desktop: desktop,
+        pi: pi,
+        onPiSyncFailed: () async {
+          warnings++;
+        },
+      );
+      await service.update(authToken: 'cp-shared', port: 9100);
+      expect(await File(pi.settingsPath).readAsString(), content);
+      expect(await codeFile.readAsString(), 'cp-shared:9100');
+      expect(await desktopFile.readAsString(), 'cp-shared:9100');
+      expect(warnings, 1);
+      final error = await service.updatePi(authToken: 'cp-shared', port: 9100);
+      expect(error, contains('pi 配置同步失败'));
+    },
+  );
 }

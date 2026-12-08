@@ -311,7 +311,10 @@ class SettingViewModel {
     } catch (error) {
       return '保存配置失败: $error';
     }
-    final syncError = await _proxy.syncAthenaSettings();
-    return syncError == null ? null : '默认模型配置已保存。$syncError';
+    final syncErrors = [
+      await _proxy.syncAthenaSettings(),
+      await _proxy.syncPiSettings(),
+    ].whereType<String>().toList();
+    return syncErrors.isEmpty ? null : '默认模型配置已保存。${syncErrors.join(' ')}';
   }
 }
