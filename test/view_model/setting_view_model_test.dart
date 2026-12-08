@@ -12,11 +12,19 @@ class _Proxy extends Fake implements ProxyServerController {
   int restarts = 0;
   int athenaSyncs = 0;
   String? athenaError;
+  int piSyncs = 0;
+  String? piError;
   bool fail = false;
   @override
   Future<String?> syncAthenaSettings() async {
     athenaSyncs++;
     return athenaError;
+  }
+
+  @override
+  Future<String?> syncPiSettings() async {
+    piSyncs++;
+    return piError;
   }
 
   @override
@@ -56,7 +64,7 @@ void main() {
   });
 
   test(
-    'saving default models syncs Athena after persistence without restarting',
+    'saving default models syncs Athena and pi after persistence without restarting',
     () async {
       final modelConfig = _ModelConfig();
       settings = createSettingViewModel(proxy: proxy, modelConfig: modelConfig);
@@ -70,6 +78,7 @@ void main() {
       expect(modelConfig.saved!.sonnetModel, 'sonnet-new');
       expect(settings.defaultModelValues['sonnet']!.value, 'sonnet-new');
       expect(proxy.athenaSyncs, 1);
+      expect(proxy.piSyncs, 1);
       expect(proxy.restarts, 0);
       proxy.athenaError = 'Athena 配置同步失败';
       expect(
@@ -77,6 +86,13 @@ void main() {
         contains('默认模型配置已保存'),
       );
       expect(proxy.athenaSyncs, 2);
+      proxy.athenaError = null;
+      proxy.piError = 'pi 配置同步失败';
+      expect(
+        await settings.updateDefaultModelMapping(values),
+        contains('pi 配置同步失败'),
+      );
+      expect(proxy.piSyncs, 3);
     },
   );
 
@@ -86,6 +102,7 @@ void main() {
     expect(await settings.updateDefaultModelMapping({}), contains('保存配置失败'));
     expect(modelConfig.saved, isNull);
     expect(proxy.athenaSyncs, 0);
+    expect(proxy.piSyncs, 0);
   });
 
   test(

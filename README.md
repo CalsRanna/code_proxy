@@ -5,7 +5,7 @@
 </p>
 
 <p align="center">
-  面向 Claude Code、Claude Desktop 与 Athena 的本地 Anthropic API 代理管理器。<br />
+  面向 Claude Code、Claude Desktop、Athena 与 pi 的本地 Anthropic API 代理管理器。<br />
   多端点故障转移、模型映射、OpenAI 协议转换、用量与费用统计，一个桌面应用全部搞定。
 </p>
 
@@ -19,7 +19,7 @@
 
 ## 这是什么
 
-Code Proxy 在本机 `127.0.0.1` 上启动一个 HTTP 代理服务器，并自动把 Claude Code CLI 和 Claude Desktop 的推理地址指向它。你只需要在应用里维护一组上游端点（官方 API、第三方中转、OpenAI 兼容网关等），代理会：
+Code Proxy 在本机 `127.0.0.1` 上启动一个 HTTP 代理服务器，并自动把 Claude Code CLI、Claude Desktop、Athena 与 pi 的推理地址指向它。你只需要在应用里维护一组上游端点（官方 API、第三方中转、OpenAI 兼容网关等），代理会：
 
 - 按优先级顺序转发请求，失败时自动重试并切换到下一个端点；
 - 用断路器隔离持续故障的端点，超时后自动探测恢复；
@@ -95,6 +95,14 @@ Code Proxy 在本机 `127.0.0.1` 上启动一个 HTTP 代理服务器，并自�
 - 设置页保存默认模型时也同步正在运行的代理配置。用户的 Provider 名称、启停状态、自定义模型和其他字段按原值保留；同步使用 Athena 的跨进程文件锁与原子写入，新文件权限为 `0600`（Windows 沿用父目录 ACL）。
 - 未使用 Athena 时跳过；同步失败保留原文件，不影响代理与 Claude 客户端启动，并按通知设置提示。Athena 当前没有自动监听配置变化，写入后重启 Athena 即可刷新模型列表。
 
+### pi 集成
+
+- 检测到 `~/.pi/agent/` 后，代理启动成功时自动创建或更新 `models.json` 中的 `code-proxy` Provider（`api: anthropic-messages`，使用实际监听端口与本地认证令牌），`$schema` 与其它 Provider 原样保留。
+- 模型列表取自全局默认模型配置：ID 即 `/v1/models` 的入口 ID（切换端点仍由端点族映射决定），显示名由模型 ID 派生，上下文窗口来自 models.dev；推理与图像输入按开启写入，`maxTokens` 取保守值。
+- `models.json` 会被 pi 严格校验，未定义字段会让整份文件失效，因此只写 pi 文档中定义的字段；令牌写在这个文件里，新文件权限为 `0600`（Windows 沿用父目录 ACL）。
+- 端口、令牌或默认模型变化时才重写文件，内容未变时不动原文件。注意：重写会丢失用户手写的注释与排版（pi 支持 JSONC 注释，本应用按标准 JSON 重新输出）。
+- 未使用 pi 时跳过；同步失败保留原文件，不影响代理与 Claude 客户端启动，并按通知设置提示。pi 重新读取 `models.json` 的时机是启动或打开 `/model`，写入后重启 pi 即可刷新模型列表。
+
 ### 桌面体验
 
 - 启动后不显示主窗口，应用直接驻留系统托盘（macOS 不占 Dock）；代理在后台自动拉起。
@@ -159,6 +167,7 @@ Linux 构建依赖 GTK 3、SQLite 3、libayatana-appindicator3 与 libnotify，�
 | `~/.code_proxy/audit/<日期>/<请求ID>/` | 审计日志（请求/响应头与正文） |
 | `~/.claude/settings.json` | Claude Code 配置，由代理维护 `env` 字段 |
 | `~/.athena/providers/code-proxy.yaml` | Athena Provider 与默认模型列表（检测到 Athena 数据目录后自动同步） |
+| `~/.pi/agent/models.json` | pi 的 Provider 与模型配置，仅维护 `code-proxy` 条目（检测到 pi 数据目录后自动同步） |
 | `Claude-3p/configLibrary/` | Claude Desktop 3P 推理 Profile（按平台位于 Application Support / AppData / .config） |
 
 `default_model.yaml` 示例：

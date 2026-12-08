@@ -8,6 +8,7 @@ import 'package:code_proxy/service/claude_desktop_setting_service.dart';
 import 'package:code_proxy/service/dashboard_stats_loader.dart';
 import 'package:code_proxy/service/default_model_config_service.dart';
 import 'package:code_proxy/service/model_pricing_service.dart';
+import 'package:code_proxy/service/pi_setting_service.dart';
 import 'package:code_proxy/service/proxy_audit_service.dart';
 import 'package:code_proxy/service/proxy_client_settings_service.dart';
 import 'package:code_proxy/service/proxy_request_log_service.dart';
@@ -32,6 +33,7 @@ class DI {
     instance.registerLazySingleton(() => ClaudeCodeSettingService());
     instance.registerLazySingleton(() => ClaudeDesktopSettingService());
     instance.registerLazySingleton(() => AthenaSettingService());
+    instance.registerLazySingleton(() => PiSettingService());
     instance.registerLazySingleton(
       () => ProxyClientSettingsService(
         code: instance.get<ClaudeCodeSettingService>(),
@@ -39,6 +41,8 @@ class DI {
         athena: instance.get<AthenaSettingService>(),
         onAthenaSyncFailed:
             NotificationUtil.instance.showAthenaSyncFailedNotification,
+        pi: instance.get<PiSettingService>(),
+        onPiSyncFailed: NotificationUtil.instance.showPiSyncFailedNotification,
       ),
     );
     instance.registerLazySingleton(

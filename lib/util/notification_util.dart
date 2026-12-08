@@ -72,6 +72,16 @@ class NotificationUtil {
     );
   }
 
+  Future<void> showPiSyncFailedNotification() async {
+    final enabled = await SharedPreferenceUtil.instance
+        .getNotificationEnabled();
+    if (!enabled) return;
+    await _showNotification(
+      title: 'pi 配置同步失败',
+      body: '代理已启动，请检查 pi 的 models.json 格式和写入权限后重试。',
+    );
+  }
+
   Future<void> _showNotification({
     required String title,
     required String body,
