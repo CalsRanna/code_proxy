@@ -46,6 +46,12 @@ void main() {
 
     await tester.pumpWidget(const ShadApp(home: Scaffold(body: SettingPage())));
     await tester.pumpAndSettle();
+    expect(find.text('开机自启动'), findsOneWidget);
+    expect(find.text('恢复默认设置'), findsOneWidget);
+    expect(find.text('端点熔断阈值'), findsNothing);
+
+    await tester.tap(find.text('代理'));
+    await tester.pumpAndSettle();
     expect(find.text('端点熔断阈值'), findsOneWidget);
     expect(find.text('默认模型'), findsOneWidget);
     expect(find.text('API 超时时间'), findsOneWidget);
@@ -107,10 +113,19 @@ void main() {
     Navigator.of(tester.element(find.byType(ModelPricingDetailDialog))).pop();
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('代理服务器'));
+    await tester.tap(find.text('代理'));
     await tester.pumpAndSettle();
     expect(find.text('端点熔断阈值'), findsOneWidget);
     expect(find.text('120,000 毫秒'), findsOneWidget);
+    expect(find.text('开机自启动'), findsNothing);
+
+    await tester.tap(find.text('通用'));
+    await tester.pumpAndSettle();
+    expect(find.text('开机自启动'), findsOneWidget);
+    expect(find.text('启用通知'), findsOneWidget);
+    expect(find.text('审计日志保留天数'), findsOneWidget);
+    expect(find.text('恢复默认设置'), findsOneWidget);
+    expect(find.text('端点熔断阈值'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 }

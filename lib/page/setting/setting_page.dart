@@ -6,6 +6,7 @@ import 'package:get_it/get_it.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
 import 'client_settings_tab.dart';
+import 'general_settings_tab.dart';
 import 'model_pricing_settings_tab.dart';
 import 'proxy_settings_tab.dart';
 
@@ -18,7 +19,7 @@ class SettingPage extends StatefulWidget {
 
 class _SettingPageState extends State<SettingPage> {
   final viewModel = GetIt.instance.get<SettingViewModel>();
-  String selectedTab = 'proxy';
+  String selectedTab = 'general';
 
   @override
   Widget build(BuildContext context) {
@@ -38,10 +39,16 @@ class _SettingPageState extends State<SettingPage> {
               maintainState: false,
               tabs: [
                 ShadTab(
+                  value: 'general',
+                  expandContent: true,
+                  content: GeneralSettingsTab(viewModel: viewModel),
+                  child: const Text('通用'),
+                ),
+                ShadTab(
                   value: 'proxy',
                   expandContent: true,
                   content: ProxySettingsTab(viewModel: viewModel),
-                  child: const Text('代理服务器'),
+                  child: const Text('代理'),
                 ),
                 ShadTab(
                   value: 'clients',
