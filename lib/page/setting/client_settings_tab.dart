@@ -183,7 +183,7 @@ class _ClientSettingsTabState extends State<ClientSettingsTab> {
       ...contentRows,
     ];
     return Material(
-      color: ShadcnColors.background(brightness),
+      color: _cardColor(brightness),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -402,7 +402,7 @@ Color _cardColor(Brightness brightness) => brightness == Brightness.light
     : ShadcnColors.zinc900;
 
 Color _dividerColor(Brightness brightness) => brightness == Brightness.light
-    ? ShadcnColors.zinc100
+    ? ShadcnColors.zinc200
     : ShadcnColors.zinc500.withValues(alpha: 0.25);
 
 class _AccessInfoPanel extends StatefulWidget {
@@ -731,7 +731,7 @@ class _OffNote extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(ShadcnSpacing.spacing12),
       decoration: BoxDecoration(
-        color: _cardColor(brightness),
+        color: ShadcnColors.background(brightness),
         borderRadius: BorderRadius.circular(8),
       ),
       child: Text(
