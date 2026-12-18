@@ -1,5 +1,6 @@
 import 'package:code_proxy/model/default_model_config.dart';
 import 'package:code_proxy/model/model_pricing_entity.dart';
+import 'package:code_proxy/model/proxy_client.dart';
 import 'package:code_proxy/model/setting_update_result.dart';
 import 'package:code_proxy/service/app_maintenance_service.dart';
 import 'package:code_proxy/service/claude_code_setting_service.dart';
@@ -62,9 +63,14 @@ class SettingViewModel {
   final pricingModelCount = signal<int>(0);
   final pricingRefreshing = signal<bool>(false);
 
-  /// 本地代理的访问令牌与实际端口，供「本地访问 Key」入口展示。
+  /// 本地代理的访问令牌与实际端口，供客户端页的接入信息区域展示。
   final proxyAuthToken = signal('');
   final proxyPort = signal(9000);
+
+  /// 各客户端集成是否启用；关闭后保留已写入的配置，不再更新。
+  final clientEnabled = <ProxyClientId, Signal<bool>>{
+    for (final client in ProxyClientId.values) client: signal(true),
+  };
 
   // 通知配置
   final notificationEnabled = signal(true);
@@ -129,13 +135,33 @@ class SettingViewModel {
     // 加载通知配置
     notificationEnabled.value = await _preferences.getNotificationEnabled();
 
+    for (final client in ProxyClientId.values) {
+      clientEnabled[client]!.value = await _preferences.getProxyClientEnabled(
+        client,
+      );
+    }
+
     await loadProxyAccessInfo();
   }
 
-  /// 读取（或首次创建设备令牌）并同步实际监听端口，供 Key 对话框展示。
+  /// 读取（或首次创建设备令牌）并同步实际监听端口，供接入信息区域展示。
   Future<void> loadProxyAccessInfo() async {
     proxyAuthToken.value = await _preferences.getOrCreateProxyAuthToken();
     proxyPort.value = await _preferences.getPort();
+  }
+
+  Future<String?> setClientEnabled(ProxyClientId client, bool enabled) async {
+    final enabledSignal = clientEnabled[client]!;
+    if (enabledSignal.value == enabled) return null;
+    await _preferences.setProxyClientEnabled(client, enabled);
+    enabledSignal.value = enabled;
+    if (!enabled) return null;
+    return _proxy.syncClient(client);
+  }
+
+  Future<String?> syncClient(ProxyClientId client) async {
+    if (!clientEnabled[client]!.value) return null;
+    return _proxy.syncClient(client);
   }
 
   Future<SettingUpdateResult> updateApiTimeout(String text) async {
@@ -210,40 +236,54 @@ class SettingViewModel {
     backgroundDataCollection.value = value;
     await _preferences.setBackgroundDataCollection(value);
     // 同时作用于 Claude Code CLI 与 Claude Desktop 3P 配置
-    // （Claude Desktop 未安装时会静默跳过）
-    await _codeSettings.updateProxySetting();
-    await _desktopSettings.updateProxySetting();
+    // （Claude Desktop 未安装时会静默跳过），已停用的客户端不写入。
+    if (clientEnabled[ProxyClientId.claudeCode]!.value) {
+      await _codeSettings.updateProxySetting();
+    }
+    if (clientEnabled[ProxyClientId.claudeDesktop]!.value) {
+      await _desktopSettings.updateProxySetting();
+    }
   }
 
   Future<void> toggleClientAttribution(bool value) async {
     clientAttribution.value = value;
     await _preferences.setClientAttribution(value);
-    await _codeSettings.updateProxySetting();
+    if (clientEnabled[ProxyClientId.claudeCode]!.value) {
+      await _codeSettings.updateProxySetting();
+    }
   }
 
   Future<void> toggleExperimentalApiFeatures(bool value) async {
     experimentalApiFeatures.value = value;
     await _preferences.setExperimentalApiFeatures(value);
-    await _codeSettings.updateProxySetting();
+    if (clientEnabled[ProxyClientId.claudeCode]!.value) {
+      await _codeSettings.updateProxySetting();
+    }
   }
 
   Future<void> toggleEnableAgentTeams(bool value) async {
     enableAgentTeams.value = value;
     await _preferences.setEnableAgentTeams(value);
-    await _codeSettings.updateProxySetting();
+    if (clientEnabled[ProxyClientId.claudeCode]!.value) {
+      await _codeSettings.updateProxySetting();
+    }
   }
 
   Future<void> toggleAutoModeServerChecks(bool value) async {
     autoModeServerChecks.value = value;
     await _preferences.setAutoModeServerChecks(value);
     // 只影响 Claude Desktop 3P profile（未安装时静默跳过）
-    await _desktopSettings.updateProxySetting();
+    if (clientEnabled[ProxyClientId.claudeDesktop]!.value) {
+      await _desktopSettings.updateProxySetting();
+    }
   }
 
   Future<void> toggleAiCommitAttribution(bool value) async {
     aiCommitAttribution.value = value;
     await _preferences.setAiCommitAttribution(value);
-    await _codeSettings.updateProxySetting();
+    if (clientEnabled[ProxyClientId.claudeCode]!.value) {
+      await _codeSettings.updateProxySetting();
+    }
   }
 
   Future<void> toggleLaunchAtStartup(bool value) async {
@@ -323,11 +363,19 @@ class SettingViewModel {
     } catch (error) {
       return '保存配置失败: $error';
     }
-    final syncErrors = [
-      await _proxy.syncAthenaSettings(),
-      await _proxy.syncPiSettings(),
-      await _proxy.syncRaycastAgentSettings(),
-    ].whereType<String>().toList();
+    final syncErrors = <String>[];
+    if (clientEnabled[ProxyClientId.athena]!.value) {
+      final error = await _proxy.syncAthenaSettings();
+      if (error != null) syncErrors.add(error);
+    }
+    if (clientEnabled[ProxyClientId.pi]!.value) {
+      final error = await _proxy.syncPiSettings();
+      if (error != null) syncErrors.add(error);
+    }
+    if (clientEnabled[ProxyClientId.raycastAgent]!.value) {
+      final error = await _proxy.syncRaycastAgentSettings();
+      if (error != null) syncErrors.add(error);
+    }
     return syncErrors.isEmpty ? null : '默认模型配置已保存。${syncErrors.join(' ')}';
   }
 }

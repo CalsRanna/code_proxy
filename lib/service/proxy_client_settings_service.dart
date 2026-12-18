@@ -1,3 +1,4 @@
+import 'package:code_proxy/model/proxy_client.dart';
 import 'package:code_proxy/service/athena_setting_service.dart';
 import 'package:code_proxy/service/claude_code_setting_service.dart';
 import 'package:code_proxy/service/claude_desktop_setting_service.dart';
@@ -6,9 +7,11 @@ import 'package:code_proxy/service/proxy_settings_snapshot.dart';
 import 'package:code_proxy/service/proxy_settings_file.dart';
 import 'package:code_proxy/service/raycast_agent_setting_service.dart';
 import 'package:code_proxy/util/logger_util.dart';
+import 'package:code_proxy/util/shared_preference_util.dart';
 
 class ProxyClientSettingsService {
   ProxyClientSettingsService({
+    SharedPreferenceUtil? preferences,
     required this.code,
     required this.desktop,
     this.athena,
@@ -17,8 +20,9 @@ class ProxyClientSettingsService {
     this.onPiSyncFailed,
     this.raycastAgent,
     this.onRaycastAgentSyncFailed,
-  });
+  }) : preferences = preferences ?? SharedPreferenceUtil.instance;
 
+  final SharedPreferenceUtil preferences;
   final ClaudeCodeSettingService code;
   final ClaudeDesktopSettingService desktop;
   final AthenaSettingService? athena;
@@ -28,11 +32,61 @@ class ProxyClientSettingsService {
   final RaycastAgentSettingService? raycastAgent;
   final Future<void> Function()? onRaycastAgentSyncFailed;
 
+  /// 单独同步一个客户端；设置页重新开启或点击「立即同步」时使用。
+  ///
+  /// 已停用的客户端直接跳过。Claude 写入失败转为可见错误信息，
+  /// 避免设置页操作因文件权限或格式问题抛出未捕获异常。
+  Future<String?> syncClient(
+    ProxyClientId client, {
+    required String authToken,
+    required int port,
+  }) async {
+    switch (client) {
+      case ProxyClientId.claudeCode:
+        if (!await preferences.getProxyClientEnabled(client)) return null;
+        return _syncClaude(
+          client,
+          () => code.updateProxySetting(authToken: authToken, port: port),
+        );
+      case ProxyClientId.claudeDesktop:
+        if (!await preferences.getProxyClientEnabled(client)) return null;
+        return _syncClaude(
+          client,
+          () => desktop.updateProxySetting(authToken: authToken, port: port),
+        );
+      case ProxyClientId.athena:
+        return updateAthena(authToken: authToken, port: port);
+      case ProxyClientId.pi:
+        return updatePi(authToken: authToken, port: port);
+      case ProxyClientId.raycastAgent:
+        return updateRaycastAgent(port: port);
+    }
+  }
+
+  Future<String?> _syncClaude(
+    ProxyClientId client,
+    Future<void> Function() write,
+  ) async {
+    try {
+      await write();
+      return null;
+    } catch (error) {
+      // 异常可能包含原配置片段，只记录类型；提示文案保持笼统。
+      LoggerUtil.instance.w(
+        'Failed to sync ${client.label} settings (${error.runtimeType})',
+      );
+      return '${client.label} 配置同步失败，请检查配置文件的格式和写入权限。';
+    }
+  }
+
   /// Athena 是可选集成，失败不撤销 Claude 配置或停止已监听的代理。
   Future<String?> updateAthena({
     required String authToken,
     required int port,
   }) async {
+    if (!await preferences.getProxyClientEnabled(ProxyClientId.athena)) {
+      return null;
+    }
     try {
       await athena?.updateProxySetting(authToken: authToken, port: port);
       return null;
@@ -55,6 +109,9 @@ class ProxyClientSettingsService {
     required String authToken,
     required int port,
   }) async {
+    if (!await preferences.getProxyClientEnabled(ProxyClientId.pi)) {
+      return null;
+    }
     try {
       await pi?.updateProxySetting(authToken: authToken, port: port);
       return null;
@@ -75,6 +132,9 @@ class ProxyClientSettingsService {
   /// Raycast Agent 只同步 Base URL；API key 由用户在 Raycast 设置里
   /// 粘贴本地令牌一次，服务不触碰其受保护存储。
   Future<String?> updateRaycastAgent({required int port}) async {
+    if (!await preferences.getProxyClientEnabled(ProxyClientId.raycastAgent)) {
+      return null;
+    }
     try {
       await raycastAgent?.updateProxySetting(port: port);
       return null;
@@ -98,13 +158,23 @@ class ProxyClientSettingsService {
       );
 
   Future<void> _update({required String authToken, required int port}) async {
+    final codeEnabled = await preferences.getProxyClientEnabled(
+      ProxyClientId.claudeCode,
+    );
+    final desktopEnabled = await preferences.getProxyClientEnabled(
+      ProxyClientId.claudeDesktop,
+    );
     final snapshot = await ProxySettingsSnapshot.capture([
-      ...code.managedFilePaths,
-      ...desktop.managedFilePaths,
+      if (codeEnabled) ...code.managedFilePaths,
+      if (desktopEnabled) ...desktop.managedFilePaths,
     ]);
     try {
-      await code.updateProxySetting(authToken: authToken, port: port);
-      await desktop.updateProxySetting(authToken: authToken, port: port);
+      if (codeEnabled) {
+        await code.updateProxySetting(authToken: authToken, port: port);
+      }
+      if (desktopEnabled) {
+        await desktop.updateProxySetting(authToken: authToken, port: port);
+      }
     } catch (error, stackTrace) {
       try {
         await snapshot.restore();

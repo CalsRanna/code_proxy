@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:code_proxy/model/endpoint_entity.dart';
+import 'package:code_proxy/model/proxy_client.dart';
 import 'package:code_proxy/service/proxy_client_settings_service.dart';
 import 'package:code_proxy/service/proxy_request_log_service.dart';
 import 'package:code_proxy/service/proxy_server/proxy_server_config.dart';
@@ -61,6 +62,7 @@ class _ClientSettings extends Fake implements ProxyClientSettingsService {
   final ports = <int>[];
   final athenaPorts = <int>[];
   final raycastPorts = <int>[];
+  final clientSyncs = <ProxyClientId>[];
   String? athenaError;
   bool fail = false;
   Completer<void>? barrier;
@@ -73,6 +75,17 @@ class _ClientSettings extends Fake implements ProxyClientSettingsService {
     expect(authToken, 'local-test-token');
     athenaPorts.add(port);
     return athenaError;
+  }
+
+  @override
+  Future<String?> syncClient(
+    ProxyClientId client, {
+    required String authToken,
+    required int port,
+  }) async {
+    expect(authToken, 'local-test-token');
+    clientSyncs.add(client);
+    return null;
   }
 
   @override
@@ -145,6 +158,14 @@ void main() {
       expect(servers.last.running, isTrue);
     },
   );
+
+  test('单个客户端同步使用运行中的端口，代理未启动时返回提示', () async {
+    expect(await controller.syncClient(ProxyClientId.pi), contains('未运行'));
+    expect(settings.clientSyncs, isEmpty);
+    await controller.start();
+    expect(await controller.syncClient(ProxyClientId.pi), isNull);
+    expect(settings.clientSyncs, [ProxyClientId.pi]);
+  });
 
   test('并发重启按顺序完成，始终保留唯一的活动实例', () async {
     await controller.start();

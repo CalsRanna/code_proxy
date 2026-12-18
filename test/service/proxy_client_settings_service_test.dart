@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:code_proxy/model/default_model_config.dart';
+import 'package:code_proxy/model/proxy_client.dart';
 import 'package:code_proxy/service/athena_setting_service.dart';
 import 'package:code_proxy/service/claude_code_setting_service.dart';
 import 'package:code_proxy/service/claude_desktop_setting_service.dart';
@@ -11,6 +12,8 @@ import 'package:code_proxy/service/proxy_client_settings_service.dart';
 import 'package:code_proxy/service/raycast_agent_setting_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import '../support/memory_preferences.dart';
 
 class _CodeSettings extends Fake implements ClaudeCodeSettingService {
   _CodeSettings(this.file);
@@ -297,4 +300,90 @@ void main() {
       expect(error, contains('Raycast Agent 配置同步失败'));
     },
   );
+
+  test('关闭的 Claude 客户端在启动同步时保持原配置不变', () async {
+    final preferences = MemoryPreferences()
+      ..clientEnabled[ProxyClientId.claudeCode] = false;
+    service = ProxyClientSettingsService(
+      preferences: preferences,
+      code: _CodeSettings(codeFile),
+      desktop: desktop,
+    );
+    await service.update(authToken: 'new-token', port: 9200);
+    expect(await codeFile.readAsString(), 'original code');
+    expect(await desktopFile.readAsString(), 'new-token:9200');
+  });
+
+  test('关闭的可选客户端不写入，单客户端同步也会跳过', () async {
+    final athenaRoot = Directory('${dir.path}/.athena');
+    await athenaRoot.create();
+    final piRoot = Directory('${dir.path}/.pi/agent');
+    await piRoot.create(recursive: true);
+    final raycastRoot = Directory('${dir.path}/com.raycast.agents');
+    await raycastRoot.create();
+    final harness = File('${raycastRoot.path}/harness.json');
+    await harness.writeAsString(
+      '{"settings":{"claudeApiKeyBaseUrl":"original"}}',
+    );
+    final preferences = MemoryPreferences()
+      ..clientEnabled[ProxyClientId.athena] = false
+      ..clientEnabled[ProxyClientId.pi] = false
+      ..clientEnabled[ProxyClientId.raycastAgent] = false;
+    final athena = AthenaSettingService(rootDirectory: athenaRoot.path);
+    final pi = PiSettingService(rootDirectory: piRoot.path);
+    final raycast = RaycastAgentSettingService(rootDirectory: raycastRoot.path);
+    service = ProxyClientSettingsService(
+      preferences: preferences,
+      code: _CodeSettings(codeFile),
+      desktop: desktop,
+      athena: athena,
+      pi: pi,
+      raycastAgent: raycast,
+    );
+    await service.update(authToken: 'cp-shared', port: 9300);
+    expect(await File(athena.settingsPath).exists(), isFalse);
+    expect(await File(pi.settingsPath).exists(), isFalse);
+    expect(
+      await harness.readAsString(),
+      '{"settings":{"claudeApiKeyBaseUrl":"original"}}',
+    );
+
+    expect(
+      await service.syncClient(
+        ProxyClientId.athena,
+        authToken: 'cp-shared',
+        port: 9300,
+      ),
+      isNull,
+    );
+    expect(await File(athena.settingsPath).exists(), isFalse);
+  });
+
+  test('Claude 单客户端同步失败返回脱敏提示而不抛出', () async {
+    service = ProxyClientSettingsService(
+      preferences: MemoryPreferences(),
+      code: _FailingCodeSettings(),
+      desktop: desktop,
+    );
+    final error = await service.syncClient(
+      ProxyClientId.claudeCode,
+      authToken: 'cp-secret',
+      port: 9000,
+    );
+    expect(error, contains('Claude Code 配置同步失败'));
+    expect(error, isNot(contains('cp-secret')));
+  });
+}
+
+class _FailingCodeSettings extends Fake implements ClaudeCodeSettingService {
+  @override
+  List<String> get managedFilePaths => const [];
+  @override
+  Future<void> updateProxySetting({
+    String? authToken,
+    int? port,
+    bool? backgroundDataCollection,
+  }) async {
+    throw StateError('failed with cp-secret');
+  }
 }

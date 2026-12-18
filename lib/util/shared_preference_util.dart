@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:math';
 
+import 'package:code_proxy/model/proxy_client.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class SharedPreferenceUtil {
@@ -22,6 +23,7 @@ class SharedPreferenceUtil {
   final String _keyEnableAgentTeams = 'enable_agent_teams';
   final String _keyAutoModeServerChecks = 'auto_mode_server_checks';
   final String _keyProxyAuthToken = 'proxy_auth_token';
+  final String _keyClientEnabledPrefix = 'client_enabled_';
 
   Future<String>? _proxyAuthTokenInitialization;
 
@@ -147,6 +149,21 @@ class SharedPreferenceUtil {
       throw StateError('Failed to persist proxy authentication token');
     }
     return token;
+  }
+
+  /// 客户端集成是否启用；升级后默认全部启用，保持原有的自动写入行为。
+  Future<bool> getProxyClientEnabled(ProxyClientId client) async {
+    return (await _preferences).getBool(
+          '$_keyClientEnabledPrefix${client.name}',
+        ) ??
+        true;
+  }
+
+  Future<void> setProxyClientEnabled(ProxyClientId client, bool value) async {
+    await (await _preferences).setBool(
+      '$_keyClientEnabledPrefix${client.name}',
+      value,
+    );
   }
 
   Future<double> getWindowHeight() async {

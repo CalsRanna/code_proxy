@@ -1,4 +1,7 @@
 import 'package:code_proxy/model/default_model_config.dart';
+import 'package:code_proxy/model/proxy_client.dart';
+import 'package:code_proxy/service/claude_code_setting_service.dart';
+import 'package:code_proxy/service/claude_desktop_setting_service.dart';
 import 'package:code_proxy/service/default_model_config_service.dart';
 import 'package:code_proxy/service/proxy_audit_service.dart';
 import 'package:code_proxy/service/proxy_server_controller.dart';
@@ -16,7 +19,15 @@ class _Proxy extends Fake implements ProxyServerController {
   String? piError;
   int raycastSyncs = 0;
   String? raycastError;
+  final clientSyncs = <ProxyClientId>[];
+  String? clientSyncError;
   bool fail = false;
+  @override
+  Future<String?> syncClient(ProxyClientId client) async {
+    clientSyncs.add(client);
+    return clientSyncError;
+  }
+
   @override
   Future<String?> syncAthenaSettings() async {
     athenaSyncs++;
@@ -112,6 +123,52 @@ void main() {
     },
   );
 
+  test('关闭客户端只记录状态，重新开启和手动同步才调用代理', () async {
+    expect(
+      await settings.setClientEnabled(ProxyClientId.athena, false),
+      isNull,
+    );
+    expect(preferences.clientEnabled[ProxyClientId.athena], isFalse);
+    expect(proxy.clientSyncs, isEmpty);
+    expect(await settings.syncClient(ProxyClientId.athena), isNull);
+    expect(proxy.clientSyncs, isEmpty);
+
+    expect(await settings.setClientEnabled(ProxyClientId.athena, true), isNull);
+    expect(preferences.clientEnabled[ProxyClientId.athena], isTrue);
+    expect(proxy.clientSyncs, [ProxyClientId.athena]);
+
+    proxy.clientSyncError = 'Athena 配置同步失败';
+    expect(await settings.syncClient(ProxyClientId.athena), 'Athena 配置同步失败');
+    expect(proxy.clientSyncs, [ProxyClientId.athena, ProxyClientId.athena]);
+  });
+
+  test('已停用的 Claude 客户端不响应选项变更', () async {
+    final code = _CountingCodeSettings();
+    final desktop = _CountingDesktopSettings();
+    settings = createSettingViewModel(
+      proxy: proxy,
+      preferences: preferences,
+      codeSettings: code,
+      desktopSettings: desktop,
+    );
+    await settings.setClientEnabled(ProxyClientId.claudeCode, false);
+    await settings.setClientEnabled(ProxyClientId.claudeDesktop, false);
+    await settings.toggleClientAttribution(false);
+    await settings.toggleBackgroundDataCollection(true);
+    expect(code.updates, 0);
+    expect(desktop.updates, 0);
+
+    await settings.setClientEnabled(ProxyClientId.claudeCode, true);
+    await settings.toggleAiCommitAttribution(false);
+    await settings.toggleBackgroundDataCollection(true);
+    expect(code.updates, 2);
+    expect(desktop.updates, 0);
+
+    await settings.setClientEnabled(ProxyClientId.claudeDesktop, true);
+    await settings.toggleAutoModeServerChecks(false);
+    expect(desktop.updates, 1);
+  });
+
   test('invalid default models do not trigger Athena sync', () async {
     final modelConfig = _ModelConfig();
     settings = createSettingViewModel(proxy: proxy, modelConfig: modelConfig);
@@ -194,4 +251,30 @@ void main() {
 class _FailingAudit extends Fake implements ProxyAuditService {
   @override
   Future<int> cleanExpiredLogs() async => throw StateError('disk busy');
+}
+
+class _CountingCodeSettings extends Fake implements ClaudeCodeSettingService {
+  int updates = 0;
+  @override
+  Future<void> updateProxySetting({
+    String? authToken,
+    int? port,
+    bool? backgroundDataCollection,
+  }) async {
+    updates++;
+  }
+}
+
+class _CountingDesktopSettings extends Fake
+    implements ClaudeDesktopSettingService {
+  int updates = 0;
+  @override
+  Future<void> updateProxySetting({
+    String? authToken,
+    int? port,
+    bool? backgroundDataCollection,
+    bool? autoModeServerChecks,
+  }) async {
+    updates++;
+  }
 }

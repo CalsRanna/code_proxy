@@ -7,7 +7,6 @@ import 'package:code_proxy/page/dashboard/dashboard_page.dart';
 import 'package:code_proxy/page/endpoint/endpoint_page.dart';
 import 'package:code_proxy/page/home_startup_dialogs.dart';
 import 'package:code_proxy/page/request_log/request_log_page.dart';
-import 'package:code_proxy/page/setting/local_access_key_dialog.dart';
 import 'package:code_proxy/page/setting/setting_page.dart';
 import 'package:code_proxy/theme/shadcn_colors.dart';
 import 'package:code_proxy/theme/shadcn_spacing.dart';
@@ -162,26 +161,6 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  Widget _buildKeyButton(BuildContext context) {
-    var shadIconButton = ShadIconButton.ghost(
-      icon: const Icon(LucideIcons.keyRound),
-      onPressed: () => showShadDialog<void>(
-        context: context,
-        builder: (_) => LocalAccessKeyDialog(viewModel: settingsViewModel),
-      ),
-    );
-    var anchor = ShadAnchor(
-      overlayAlignment: Alignment.centerRight,
-      childAlignment: Alignment.centerLeft,
-    );
-    var textStyle = TextStyle(color: ShadcnColors.lightBackground);
-    return ShadTooltip(
-      anchor: anchor,
-      builder: (context) => Text('本地访问 Key', style: textStyle),
-      child: shadIconButton,
-    );
-  }
-
   Widget _buildLeftBar(BuildContext context) {
     var borderSide = BorderSide(
       color: ShadcnColors.zinc100,
@@ -192,11 +171,7 @@ class _HomePageState extends State<HomePage> {
       var column = Column(
         mainAxisAlignment: MainAxisAlignment.center,
         spacing: ShadcnSpacing.spacing8,
-        children: [
-          ...List.generate(icons.length, _buildIconButton),
-          const SizedBox(height: ShadcnSpacing.spacing8),
-          _buildKeyButton(context),
-        ],
+        children: List.generate(icons.length, _buildIconButton),
       );
       var children = [
         Container(width: 72, decoration: boxDecoration, child: column),
