@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:get_it/get_it.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
-import 'claude_settings_tab.dart';
+import 'client_settings_tab.dart';
 import 'model_pricing_settings_tab.dart';
 import 'proxy_settings_tab.dart';
 
@@ -25,7 +25,7 @@ class _SettingPageState extends State<SettingPage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const PageHeader(title: '设置', subtitle: '管理代理配置、Claude Code 设置和应用选项'),
+        const PageHeader(title: '设置', subtitle: '管理代理配置、客户端接入和应用选项'),
         const SizedBox(height: ShadcnSpacing.spacing24),
         Expanded(
           child: Padding(
@@ -44,10 +44,10 @@ class _SettingPageState extends State<SettingPage> {
                   child: const Text('代理服务器'),
                 ),
                 ShadTab(
-                  value: 'claude',
+                  value: 'clients',
                   expandContent: true,
-                  content: ClaudeSettingsTab(viewModel: viewModel),
-                  child: const Text('Claude'),
+                  content: ClientSettingsTab(viewModel: viewModel),
+                  child: const Text('客户端'),
                 ),
                 ShadTab(
                   value: 'pricing',

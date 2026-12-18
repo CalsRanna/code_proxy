@@ -85,7 +85,7 @@ Code Proxy 在本机 `127.0.0.1` 上启动一个 HTTP 代理服务器，并自�
 - **Claude Code**：更新 `~/.claude/settings.json` 的 `env`，设置 `ANTHROPIC_BASE_URL`、`ANTHROPIC_AUTH_TOKEN`、`CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY` 以及超时、归属、实验特性等开关。
 - **Claude Desktop**：若已安装，则启用 3P 部署模式，并在 `Claude-3p/configLibrary/` 写入名为「Code Proxy」的网关推理 Profile。
 
-设置页中可切换的 Claude 相关选项包括：API 超时、客户端归属标识、实验性 API 特性、后台数据收集、多代理协作、AI 提交署名。
+设置页「客户端」页集中展示 Base URL 与 API Key，并按 Claude Code、Claude Desktop、Athena、pi、Raycast Agent 分面板管理。每个客户端可单独开启或关闭：关闭后保留已写入的配置但不再更新，再次开启会立即同步；面板内提供「立即同步」。API 超时与默认模型归入「代理服务器」，其余客户端专属选项位于对应客户端面板内（客户端归属标识、实验性 API 特性、多代理协作、AI 提交署名、后台数据收集、Auto mode 服务端检查）。
 
 ### Athena 集成
 
@@ -107,7 +107,7 @@ Code Proxy 在本机 `127.0.0.1` 上启动一个 HTTP 代理服务器，并自�
 
 - 检测到 `~/Library/Application Support/com.raycast.agents/harness.json`（macOS）后，代理启动成功时只更新其中 `settings.claudeApiKeyBaseUrl` 为 `http://127.0.0.1:<实际端口>`，其余字段原样保留；端口未变化时不重写文件。
 - Raycast Agents 启动 Claude Code 时会注入自己的 `ANTHROPIC_BASE_URL` 与 `ANTHROPIC_API_KEY`，并传 `--setting-sources=`，不读取 `~/.claude/settings.json`，因此无法复用 Claude Code 配置。
-- **API key 不由本应用写入**：Raycast Agents 把 key 存在受保护存储中（不在 harness.json），需要在 Raycast 设置里粘贴本地令牌一次（设置页「Claude」标签下的「本地访问 Key」可一键复制）。令牌持久化后重启不变，填一次长期有效。
+- **API key 不由本应用写入**：Raycast Agents 把 key 存在受保护存储中（不在 harness.json），需要在 Raycast 设置里粘贴本地令牌一次（设置页「客户端」顶部的接入信息或 Raycast Agent 面板内可一键复制）。令牌持久化后重启不变，填一次长期有效。
 - 若 Raycast Agents 正在运行并覆盖了 harness.json，端口变化后重启 Raycast Agents 再让其重新同步即可。
 
 ### 桌面体验

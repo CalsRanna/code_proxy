@@ -16,6 +16,24 @@ class ProxySettingsTab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final dialogs = SettingDialogs(viewModel);
+    var defaultModelMappingTile = Watch((context) {
+      return ListTile(
+        title: const Text('默认模型'),
+        subtitle: const Text('端点没有配置模型时使用的默认模型'),
+        trailing: const Icon(LucideIcons.chevronRight),
+        onTap: () => dialogs.editDefaultModelMapping(context),
+      );
+    });
+    var apiTimeoutTile = Watch((context) {
+      return ListTile(
+        title: const Text('API 超时时间'),
+        subtitle: Text(
+          '${formatWithThousandsSeparator(viewModel.apiTimeout.value)} 毫秒',
+        ),
+        trailing: const Icon(LucideIcons.chevronRight),
+        onTap: () => dialogs.editApiTimeout(context),
+      );
+    });
     var circuitBreakerThresholdTile = Watch((context) {
       return ListTile(
         title: const Text('端点熔断阈值'),
@@ -92,6 +110,8 @@ class ProxySettingsTab extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.only(top: ShadcnSpacing.spacing8),
       children: [
+        defaultModelMappingTile,
+        apiTimeoutTile,
         circuitBreakerThresholdTile,
         circuitBreakerRecoveryTile,
         launchAtStartupTile,

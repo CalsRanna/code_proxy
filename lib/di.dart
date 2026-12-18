@@ -38,6 +38,7 @@ class DI {
     instance.registerLazySingleton(() => RaycastAgentSettingService());
     instance.registerLazySingleton(
       () => ProxyClientSettingsService(
+        preferences: SharedPreferenceUtil.instance,
         code: instance.get<ClaudeCodeSettingService>(),
         desktop: instance.get<ClaudeDesktopSettingService>(),
         athena: instance.get<AthenaSettingService>(),

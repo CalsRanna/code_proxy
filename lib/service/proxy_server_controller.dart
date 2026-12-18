@@ -3,6 +3,7 @@ import 'package:code_proxy/util/async_operation_queue.dart';
 import 'dart:io';
 
 import 'package:code_proxy/model/endpoint_entity.dart';
+import 'package:code_proxy/model/proxy_client.dart';
 import 'package:code_proxy/service/proxy_audit_body_writer.dart';
 import 'package:code_proxy/service/proxy_client_settings_service.dart';
 import 'package:code_proxy/service/proxy_request_log_service.dart';
@@ -102,6 +103,14 @@ class ProxyServerController {
     final port = _proxyServer?.boundPort;
     if (port == null) return null;
     return _clientSettings.updateRaycastAgent(port: port);
+  });
+
+  /// 设置页开启客户端或手动同步时调用；代理未启动时留到下次启动再写。
+  Future<String?> syncClient(ProxyClientId client) => _lifecycle.run(() async {
+    final port = _proxyServer?.boundPort;
+    if (port == null) return '代理服务器未运行，配置将在启动时自动同步。';
+    final authToken = await _preferences.getOrCreateProxyAuthToken();
+    return _clientSettings.syncClient(client, authToken: authToken, port: port);
   });
 
   Future<ProxyServerService> _startConfiguredServer() async {

@@ -30,6 +30,8 @@ class _Pricing extends Fake implements ModelPricingService {
 SettingViewModel createSettingViewModel({
   required ProxyServerController proxy,
   SharedPreferenceUtil? preferences,
+  ClaudeCodeSettingService? codeSettings,
+  ClaudeDesktopSettingService? desktopSettings,
   AppMaintenanceService? maintenance,
   DefaultModelConfigService? modelConfig,
   ModelPricingService? pricing,
@@ -37,8 +39,8 @@ SettingViewModel createSettingViewModel({
 }) => SettingViewModel(
   proxy: proxy,
   preferences: preferences ?? _Preferences(),
-  codeSettings: _CodeSettings(),
-  desktopSettings: _DesktopSettings(),
+  codeSettings: codeSettings ?? _CodeSettings(),
+  desktopSettings: desktopSettings ?? _DesktopSettings(),
   modelConfig: modelConfig ?? _ModelConfig(),
   pricing: pricing ?? _Pricing(),
   maintenance: maintenance ?? _Maintenance(),
