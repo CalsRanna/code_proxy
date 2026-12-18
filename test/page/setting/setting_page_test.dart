@@ -1,4 +1,5 @@
 import 'package:code_proxy/model/model_pricing_entity.dart';
+import 'package:code_proxy/page/setting/local_access_key_dialog.dart';
 import 'package:code_proxy/page/setting/model_pricing_detail_dialog.dart';
 import 'package:code_proxy/page/setting/setting_page.dart';
 import 'package:code_proxy/page/setting/setting_value_dialog.dart';
@@ -49,6 +50,12 @@ void main() {
     expect(find.text('端点熔断阈值'), findsOneWidget);
 
     await tester.tap(find.text('Claude'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('本地访问 Key'));
+    await tester.pumpAndSettle();
+    expect(find.byType(LocalAccessKeyDialog), findsOneWidget);
+    expect(find.text('http://127.0.0.1:9000'), findsOneWidget);
+    Navigator.of(tester.element(find.byType(LocalAccessKeyDialog))).pop();
     await tester.pumpAndSettle();
     await tester.tap(find.text('API 超时时间'));
     await tester.pumpAndSettle();

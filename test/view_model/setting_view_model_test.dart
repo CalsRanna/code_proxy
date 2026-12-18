@@ -14,6 +14,8 @@ class _Proxy extends Fake implements ProxyServerController {
   String? athenaError;
   int piSyncs = 0;
   String? piError;
+  int raycastSyncs = 0;
+  String? raycastError;
   bool fail = false;
   @override
   Future<String?> syncAthenaSettings() async {
@@ -25,6 +27,12 @@ class _Proxy extends Fake implements ProxyServerController {
   Future<String?> syncPiSettings() async {
     piSyncs++;
     return piError;
+  }
+
+  @override
+  Future<String?> syncRaycastAgentSettings() async {
+    raycastSyncs++;
+    return raycastError;
   }
 
   @override
@@ -79,6 +87,7 @@ void main() {
       expect(settings.defaultModelValues['sonnet']!.value, 'sonnet-new');
       expect(proxy.athenaSyncs, 1);
       expect(proxy.piSyncs, 1);
+      expect(proxy.raycastSyncs, 1);
       expect(proxy.restarts, 0);
       proxy.athenaError = 'Athena 配置同步失败';
       expect(
@@ -93,6 +102,13 @@ void main() {
         contains('pi 配置同步失败'),
       );
       expect(proxy.piSyncs, 3);
+      proxy.piError = null;
+      proxy.raycastError = 'Raycast Agent 配置同步失败';
+      expect(
+        await settings.updateDefaultModelMapping(values),
+        contains('Raycast Agent 配置同步失败'),
+      );
+      expect(proxy.raycastSyncs, 4);
     },
   );
 
@@ -103,6 +119,7 @@ void main() {
     expect(modelConfig.saved, isNull);
     expect(proxy.athenaSyncs, 0);
     expect(proxy.piSyncs, 0);
+    expect(proxy.raycastSyncs, 0);
   });
 
   test(

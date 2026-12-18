@@ -8,6 +8,7 @@ import 'package:code_proxy/service/claude_code_setting_service.dart';
 import 'package:code_proxy/service/claude_desktop_setting_service.dart';
 import 'package:code_proxy/service/pi_setting_service.dart';
 import 'package:code_proxy/service/proxy_client_settings_service.dart';
+import 'package:code_proxy/service/raycast_agent_setting_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -245,6 +246,55 @@ void main() {
       expect(warnings, 1);
       final error = await service.updatePi(authToken: 'cp-shared', port: 9100);
       expect(error, contains('pi 配置同步失败'));
+    },
+  );
+
+  test('Raycast Agent receives the actual port but never the token', () async {
+    final root = Directory('${dir.path}/com.raycast.agents');
+    await root.create(recursive: true);
+    await File('${root.path}/harness.json').writeAsString(
+      jsonEncode({
+        'settings': {'claudeApiKeyBaseUrl': 'https://api.anthropic.com'},
+      }),
+    );
+    final raycast = RaycastAgentSettingService(rootDirectory: root.path);
+    service = ProxyClientSettingsService(
+      code: _CodeSettings(codeFile),
+      desktop: desktop,
+      raycastAgent: raycast,
+    );
+    await service.update(authToken: 'cp-secret', port: 9100);
+    final content = await File('${root.path}/harness.json').readAsString();
+    final json = jsonDecode(content) as Map;
+    expect(json['settings']['claudeApiKeyBaseUrl'], 'http://127.0.0.1:9100');
+    expect(content, isNot(contains('cp-secret')));
+    expect(await codeFile.readAsString(), 'cp-secret:9100');
+    expect(await desktopFile.readAsString(), 'cp-secret:9100');
+  });
+
+  test(
+    'Raycast Agent failure preserves its file, keeps Claude committed and reports warning',
+    () async {
+      final root = Directory('${dir.path}/com.raycast.agents');
+      await root.create(recursive: true);
+      const content = '{"settings": [';
+      await File('${root.path}/harness.json').writeAsString(content);
+      var warnings = 0;
+      service = ProxyClientSettingsService(
+        code: _CodeSettings(codeFile),
+        desktop: desktop,
+        raycastAgent: RaycastAgentSettingService(rootDirectory: root.path),
+        onRaycastAgentSyncFailed: () async {
+          warnings++;
+        },
+      );
+      await service.update(authToken: 'cp-shared', port: 9100);
+      expect(await File('${root.path}/harness.json').readAsString(), content);
+      expect(await codeFile.readAsString(), 'cp-shared:9100');
+      expect(await desktopFile.readAsString(), 'cp-shared:9100');
+      expect(warnings, 1);
+      final error = await service.updateRaycastAgent(port: 9100);
+      expect(error, contains('Raycast Agent 配置同步失败'));
     },
   );
 }

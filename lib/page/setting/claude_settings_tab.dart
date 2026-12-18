@@ -1,10 +1,12 @@
 import 'package:code_proxy/theme/shadcn_spacing.dart';
+import 'package:code_proxy/util/auth_token_util.dart';
 import 'package:code_proxy/util/format_number_util.dart';
 import 'package:code_proxy/view_model/setting_view_model.dart';
 import 'package:flutter/material.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 import 'package:signals/signals_flutter.dart';
 
+import 'local_access_key_dialog.dart';
 import 'setting_dialogs.dart';
 import 'setting_version.dart';
 
@@ -16,6 +18,18 @@ class ClaudeSettingsTab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final dialogs = SettingDialogs(viewModel);
+    var localAccessKeyTile = Watch((context) {
+      final token = viewModel.proxyAuthToken.value;
+      return ListTile(
+        title: const Text('本地访问 Key'),
+        subtitle: Text(token.isEmpty ? '查看本机代理的访问令牌' : maskAuthToken(token)),
+        trailing: const Icon(LucideIcons.chevronRight),
+        onTap: () => showShadDialog<void>(
+          context: context,
+          builder: (_) => LocalAccessKeyDialog(viewModel: viewModel),
+        ),
+      );
+    });
     var defaultModelMappingTile = Watch((context) {
       return ListTile(
         title: const Text('默认模型'),
@@ -118,6 +132,7 @@ class ClaudeSettingsTab extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.only(top: ShadcnSpacing.spacing8),
       children: [
+        localAccessKeyTile,
         defaultModelMappingTile,
         apiTimeoutTile,
         clientAttributionTile,

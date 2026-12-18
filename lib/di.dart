@@ -13,6 +13,7 @@ import 'package:code_proxy/service/proxy_audit_service.dart';
 import 'package:code_proxy/service/proxy_client_settings_service.dart';
 import 'package:code_proxy/service/proxy_request_log_service.dart';
 import 'package:code_proxy/service/proxy_server_controller.dart';
+import 'package:code_proxy/service/raycast_agent_setting_service.dart';
 import 'package:code_proxy/service/request_log_factory.dart';
 import 'package:code_proxy/util/notification_util.dart';
 import 'package:code_proxy/util/shared_preference_util.dart';
@@ -34,6 +35,7 @@ class DI {
     instance.registerLazySingleton(() => ClaudeDesktopSettingService());
     instance.registerLazySingleton(() => AthenaSettingService());
     instance.registerLazySingleton(() => PiSettingService());
+    instance.registerLazySingleton(() => RaycastAgentSettingService());
     instance.registerLazySingleton(
       () => ProxyClientSettingsService(
         code: instance.get<ClaudeCodeSettingService>(),
@@ -43,6 +45,9 @@ class DI {
             NotificationUtil.instance.showAthenaSyncFailedNotification,
         pi: instance.get<PiSettingService>(),
         onPiSyncFailed: NotificationUtil.instance.showPiSyncFailedNotification,
+        raycastAgent: instance.get<RaycastAgentSettingService>(),
+        onRaycastAgentSyncFailed:
+            NotificationUtil.instance.showRaycastAgentSyncFailedNotification,
       ),
     );
     instance.registerLazySingleton(
