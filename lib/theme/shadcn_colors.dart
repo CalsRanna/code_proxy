@@ -34,6 +34,7 @@ class ShadcnColors {
   // ==================== Zinc Scale ====================
 
   static const zinc100 = Color(0xFFF4F4F5);
+  static const zinc200 = Color(0xFFE4E4E7);
   static const zinc400 = Color(0xFFA1A1AA);
   static const zinc500 = Color(0xFF71717A);
 
