@@ -103,6 +103,13 @@ Code Proxy 在本机 `127.0.0.1` 上启动一个 HTTP 代理服务器，并自�
 - 端口、令牌或默认模型变化时才重写文件，内容未变时不动原文件。注意：重写会丢失用户手写的注释与排版（pi 支持 JSONC 注释，本应用按标准 JSON 重新输出）。
 - 未使用 pi 时跳过；同步失败保留原文件，不影响代理与 Claude 客户端启动，并按通知设置提示。pi 重新读取 `models.json` 的时机是启动或打开 `/model`，写入后重启 pi 即可刷新模型列表。
 
+### Raycast Agent 集成
+
+- 检测到 `~/Library/Application Support/com.raycast.agents/harness.json`（macOS）后，代理启动成功时只更新其中 `settings.claudeApiKeyBaseUrl` 为 `http://127.0.0.1:<实际端口>`，其余字段原样保留；端口未变化时不重写文件。
+- Raycast Agents 启动 Claude Code 时会注入自己的 `ANTHROPIC_BASE_URL` 与 `ANTHROPIC_API_KEY`，并传 `--setting-sources=`，不读取 `~/.claude/settings.json`，因此无法复用 Claude Code 配置。
+- **API key 不由本应用写入**：Raycast Agents 把 key 存在受保护存储中（不在 harness.json），需要在 Raycast 设置里粘贴本地令牌一次（设置页「Claude」标签下的「本地访问 Key」可一键复制）。令牌持久化后重启不变，填一次长期有效。
+- 若 Raycast Agents 正在运行并覆盖了 harness.json，端口变化后重启 Raycast Agents 再让其重新同步即可。
+
 ### 桌面体验
 
 - 启动后不显示主窗口，应用直接驻留系统托盘（macOS 不占 Dock）；代理在后台自动拉起。
@@ -168,6 +175,7 @@ Linux 构建依赖 GTK 3、SQLite 3、libayatana-appindicator3 与 libnotify，�
 | `~/.claude/settings.json` | Claude Code 配置，由代理维护 `env` 字段 |
 | `~/.athena/providers/code-proxy.yaml` | Athena Provider 与默认模型列表（检测到 Athena 数据目录后自动同步） |
 | `~/.pi/agent/models.json` | pi 的 Provider 与模型配置，仅维护 `code-proxy` 条目（检测到 pi 数据目录后自动同步） |
+| `~/Library/Application Support/com.raycast.agents/harness.json` | Raycast Agents 配置，仅维护 `settings.claudeApiKeyBaseUrl`（检测到文件后自动同步） |
 | `Claude-3p/configLibrary/` | Claude Desktop 3P 推理 Profile（按平台位于 Application Support / AppData / .config） |
 
 `default_model.yaml` 示例：

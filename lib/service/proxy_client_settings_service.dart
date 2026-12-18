@@ -4,6 +4,7 @@ import 'package:code_proxy/service/claude_desktop_setting_service.dart';
 import 'package:code_proxy/service/pi_setting_service.dart';
 import 'package:code_proxy/service/proxy_settings_snapshot.dart';
 import 'package:code_proxy/service/proxy_settings_file.dart';
+import 'package:code_proxy/service/raycast_agent_setting_service.dart';
 import 'package:code_proxy/util/logger_util.dart';
 
 class ProxyClientSettingsService {
@@ -14,6 +15,8 @@ class ProxyClientSettingsService {
     this.onAthenaSyncFailed,
     this.pi,
     this.onPiSyncFailed,
+    this.raycastAgent,
+    this.onRaycastAgentSyncFailed,
   });
 
   final ClaudeCodeSettingService code;
@@ -22,6 +25,8 @@ class ProxyClientSettingsService {
   final Future<void> Function()? onAthenaSyncFailed;
   final PiSettingService? pi;
   final Future<void> Function()? onPiSyncFailed;
+  final RaycastAgentSettingService? raycastAgent;
+  final Future<void> Function()? onRaycastAgentSyncFailed;
 
   /// Athena 是可选集成，失败不撤销 Claude 配置或停止已监听的代理。
   Future<String?> updateAthena({
@@ -67,6 +72,26 @@ class ProxyClientSettingsService {
     }
   }
 
+  /// Raycast Agent 只同步 Base URL；API key 由用户在 Raycast 设置里
+  /// 粘贴本地令牌一次，服务不触碰其受保护存储。
+  Future<String?> updateRaycastAgent({required int port}) async {
+    try {
+      await raycastAgent?.updateProxySetting(port: port);
+      return null;
+    } catch (error) {
+      // 解析异常可能包含 harness.json 片段，日志与通知只报告类型。
+      LoggerUtil.instance.w(
+        'Failed to sync Raycast Agent settings (${error.runtimeType})',
+      );
+      try {
+        await onRaycastAgentSyncFailed?.call();
+      } catch (_) {
+        LoggerUtil.instance.w('Failed to notify about Raycast Agent settings');
+      }
+      return 'Raycast Agent 配置同步失败，请检查 harness.json 的格式和写入权限。';
+    }
+  }
+
   Future<void> update({required String authToken, required int port}) =>
       ProxySettingsFile.serialized(
         () => _update(authToken: authToken, port: port),
@@ -93,5 +118,6 @@ class ProxyClientSettingsService {
     }
     await updateAthena(authToken: authToken, port: port);
     await updatePi(authToken: authToken, port: port);
+    await updateRaycastAgent(port: port);
   }
 }

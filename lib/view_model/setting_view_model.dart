@@ -62,6 +62,10 @@ class SettingViewModel {
   final pricingModelCount = signal<int>(0);
   final pricingRefreshing = signal<bool>(false);
 
+  /// 本地代理的访问令牌与实际端口，供「本地访问 Key」入口展示。
+  final proxyAuthToken = signal('');
+  final proxyPort = signal(9000);
+
   // 通知配置
   final notificationEnabled = signal(true);
 
@@ -124,6 +128,14 @@ class SettingViewModel {
 
     // 加载通知配置
     notificationEnabled.value = await _preferences.getNotificationEnabled();
+
+    await loadProxyAccessInfo();
+  }
+
+  /// 读取（或首次创建设备令牌）并同步实际监听端口，供 Key 对话框展示。
+  Future<void> loadProxyAccessInfo() async {
+    proxyAuthToken.value = await _preferences.getOrCreateProxyAuthToken();
+    proxyPort.value = await _preferences.getPort();
   }
 
   Future<SettingUpdateResult> updateApiTimeout(String text) async {
@@ -314,6 +326,7 @@ class SettingViewModel {
     final syncErrors = [
       await _proxy.syncAthenaSettings(),
       await _proxy.syncPiSettings(),
+      await _proxy.syncRaycastAgentSettings(),
     ].whereType<String>().toList();
     return syncErrors.isEmpty ? null : '默认模型配置已保存。${syncErrors.join(' ')}';
   }

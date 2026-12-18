@@ -97,6 +97,13 @@ class ProxyServerController {
     return _clientSettings.updatePi(authToken: authToken, port: port);
   });
 
+  /// Raycast Agent 只有 Base URL 会随端口变化，API key 不由本应用写入。
+  Future<String?> syncRaycastAgentSettings() => _lifecycle.run(() async {
+    final port = _proxyServer?.boundPort;
+    if (port == null) return null;
+    return _clientSettings.updateRaycastAgent(port: port);
+  });
+
   Future<ProxyServerService> _startConfiguredServer() async {
     ProxyServerService? server;
     try {

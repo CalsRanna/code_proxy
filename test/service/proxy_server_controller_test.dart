@@ -60,6 +60,7 @@ class _Server extends Fake implements ProxyServerService {
 class _ClientSettings extends Fake implements ProxyClientSettingsService {
   final ports = <int>[];
   final athenaPorts = <int>[];
+  final raycastPorts = <int>[];
   String? athenaError;
   bool fail = false;
   Completer<void>? barrier;
@@ -72,6 +73,12 @@ class _ClientSettings extends Fake implements ProxyClientSettingsService {
     expect(authToken, 'local-test-token');
     athenaPorts.add(port);
     return athenaError;
+  }
+
+  @override
+  Future<String?> updateRaycastAgent({required int port}) async {
+    raycastPorts.add(port);
+    return null;
   }
 
   @override
@@ -133,6 +140,8 @@ void main() {
       settings.athenaError = 'Athena warning';
       expect(await controller.syncAthenaSettings(), 'Athena warning');
       expect(settings.athenaPorts, [9001]);
+      expect(await controller.syncRaycastAgentSettings(), isNull);
+      expect(settings.raycastPorts, [9001]);
       expect(servers.last.running, isTrue);
     },
   );
