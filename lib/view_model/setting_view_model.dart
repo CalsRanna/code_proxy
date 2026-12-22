@@ -53,6 +53,7 @@ class SettingViewModel {
   final clientAttribution = signal(true);
   final experimentalApiFeatures = signal(false);
   final enableAgentTeams = signal(false);
+  final deepLinkRegistration = signal(true);
   final autoModeServerChecks = signal(true);
   final aiCommitAttribution = signal(true);
   final size = signal(0);
@@ -142,6 +143,20 @@ class SettingViewModel {
     }
 
     await loadProxyAccessInfo();
+    await loadDeepLinkRegistration();
+  }
+
+  Future<void> loadDeepLinkRegistration() async {
+    try {
+      deepLinkRegistration.value =
+          await _preferences.getDeepLinkRegistration() ??
+          await _codeSettings.readDeepLinkRegistration();
+    } catch (error) {
+      // 配置损坏不阻塞设置页，也不记录可能含令牌的 JSON 片段。
+      LoggerUtil.instance.w(
+        'Failed to read deep link registration (${error.runtimeType})',
+      );
+    }
   }
 
   /// 读取（或首次创建设备令牌）并同步实际监听端口，供接入信息区域展示。
@@ -267,6 +282,13 @@ class SettingViewModel {
     if (clientEnabled[ProxyClientId.claudeCode]!.value) {
       await _codeSettings.updateProxySetting();
     }
+  }
+
+  Future<String?> toggleDeepLinkRegistration(bool value) async {
+    if (!clientEnabled[ProxyClientId.claudeCode]!.value) return null;
+    await _preferences.setDeepLinkRegistration(value);
+    deepLinkRegistration.value = value;
+    return syncClient(ProxyClientId.claudeCode);
   }
 
   Future<void> toggleAutoModeServerChecks(bool value) async {

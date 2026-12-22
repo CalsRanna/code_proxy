@@ -21,6 +21,9 @@ class _Proxy extends Fake implements ProxyServerController {
 
 class _CodeSettings extends Fake implements ClaudeCodeSettingService {
   @override
+  Future<bool> readDeepLinkRegistration() async => false;
+
+  @override
   Future<void> updateProxySetting({
     String? authToken,
     int? port,
@@ -72,6 +75,54 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('local-t••••••••oken'), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('URL Handler 从现有配置读取，切换后保存偏好并只同步 Claude Code', (tester) async {
+    final preferences = MemoryPreferences();
+    final proxy = _Proxy();
+    final viewModel = createSettingViewModel(
+      proxy: proxy,
+      preferences: preferences,
+      codeSettings: _CodeSettings(),
+    );
+    await viewModel.loadDeepLinkRegistration();
+    await tester.pumpWidget(
+      ShadApp(
+        home: Scaffold(body: ClientSettingsTab(viewModel: viewModel)),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Claude Code'));
+    await tester.pumpAndSettle();
+
+    final title = find.text('自动注册 URL Handler');
+    final row = find.ancestor(of: title, matching: find.byType(InkWell)).first;
+    final toggle = find.descendant(of: row, matching: find.byType(ShadSwitch));
+    await tester.ensureVisible(toggle);
+    await tester.pumpAndSettle();
+    expect(tester.widget<ShadSwitch>(toggle).value, isFalse);
+    expect(preferences.deepLinkRegistration, isNull);
+
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(preferences.deepLinkRegistration, isTrue);
+    await viewModel.loadDeepLinkRegistration();
+    await tester.pumpAndSettle();
+    expect(tester.widget<ShadSwitch>(toggle).value, isTrue);
+
+    proxy.error = 'Claude Code 配置同步失败';
+    await tester.tap(title);
+    await tester.pumpAndSettle();
+    expect(preferences.deepLinkRegistration, isFalse);
+    expect(find.text('Claude Code 配置同步失败'), findsOneWidget);
+    expect(proxy.clientSyncs, [
+      ProxyClientId.claudeCode,
+      ProxyClientId.claudeCode,
+    ]);
+
+    await viewModel.setClientEnabled(ProxyClientId.claudeCode, false);
+    await tester.pumpAndSettle();
+    expect(tester.widget<ShadSwitch>(toggle).onChanged, isNull);
   });
 
   testWidgets('客户端开关控制启用状态，重新开启和立即同步会触发同步', (tester) async {

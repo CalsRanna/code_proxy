@@ -21,6 +21,7 @@ class SharedPreferenceUtil {
   final String _keyLaunchAtStartup = 'launch_at_startup';
   final String _keyNotificationEnabled = 'notification_enabled';
   final String _keyEnableAgentTeams = 'enable_agent_teams';
+  final String _keyDeepLinkRegistration = 'deep_link_registration';
   final String _keyAutoModeServerChecks = 'auto_mode_server_checks';
   final String _keyProxyAuthToken = 'proxy_auth_token';
   final String _keyClientEnabledPrefix = 'client_enabled_';
@@ -223,6 +224,15 @@ class SharedPreferenceUtil {
 
   Future<void> setEnableAgentTeams(bool value) async {
     await (await _preferences).setBool(_keyEnableAgentTeams, value);
+  }
+
+  /// null 表示用户尚未操作开关，沿用 Claude Code 的现有配置。
+  Future<bool?> getDeepLinkRegistration() async {
+    return (await _preferences).getBool(_keyDeepLinkRegistration);
+  }
+
+  Future<void> setDeepLinkRegistration(bool value) async {
+    await (await _preferences).setBool(_keyDeepLinkRegistration, value);
   }
 
   /// Auto mode 服务端检查（ON = 由上游供应商裁决 Auto mode 的动作）。

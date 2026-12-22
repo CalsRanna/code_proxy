@@ -320,6 +320,21 @@ class _ClientSettingsTabState extends State<ClientSettingsTab> {
             onChanged: widget.viewModel.toggleAiCommitAttribution,
           ),
           _ClientOptionRow(
+            title: '自动注册 URL Handler',
+            description:
+                '允许通过 claude-cli:// 链接启动 Claude Code。关闭后不再自动注册，已有的处理程序会保留。',
+            value: widget.viewModel.deepLinkRegistration.value,
+            enabled: enabled,
+            onChanged: (value) async {
+              final message = await widget.viewModel.toggleDeepLinkRegistration(
+                value,
+              );
+              if (context.mounted && message != null) {
+                _showToast(context, message);
+              }
+            },
+          ),
+          _ClientOptionRow(
             title: '后台数据收集',
             tag: sharedTag,
             description: '允许反馈收集、错误上报及遥测数据，与 Claude Desktop 联动',

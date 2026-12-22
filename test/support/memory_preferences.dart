@@ -13,6 +13,7 @@ class MemoryPreferences extends Fake implements SharedPreferenceUtil {
   bool clientAttribution = true;
   bool experimentalApiFeatures = false;
   bool enableAgentTeams = false;
+  bool? deepLinkRegistration;
   bool aiCommitAttribution = true;
   bool autoModeServerChecks = true;
   @override
@@ -87,6 +88,13 @@ class MemoryPreferences extends Fake implements SharedPreferenceUtil {
   @override
   Future<void> setEnableAgentTeams(bool value) async {
     enableAgentTeams = value;
+  }
+
+  @override
+  Future<bool?> getDeepLinkRegistration() async => deepLinkRegistration;
+  @override
+  Future<void> setDeepLinkRegistration(bool value) async {
+    deepLinkRegistration = value;
   }
 
   @override

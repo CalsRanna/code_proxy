@@ -87,6 +87,8 @@ Code Proxy 在本机 `127.0.0.1` 上启动一个 HTTP 代理服务器，并自�
 
 设置页「客户端」页集中展示 Base URL 与 API Key，并按 Claude Code、Claude Desktop、Athena、pi、Raycast Agent 分面板管理。每个客户端可单独开启或关闭：关闭后保留已写入的配置但不再更新，再次开启会立即同步；面板内提供「立即同步」。API 超时与默认模型归入「代理服务器」，其余客户端专属选项位于对应客户端面板内（客户端归属标识、实验性 API 特性、多代理协作、AI 提交署名、后台数据收集、Auto mode 服务端检查）。
 
+在「设置 → 客户端 → Claude Code」中，关闭「自动注册 URL Handler」会在 `~/.claude/settings.json` 顶层写入 `"disableDeepLinkRegistration": "disable"`，阻止 Claude Code 自动注册 `claude-cli://` 链接，但不会删除已有的处理程序。重新开启会移除该字段。首次切换前，Code Proxy 会保留已有配置。
+
 ### Athena 集成
 
 - 检测到 `~/.athena/` 后，代理启动成功时自动创建或更新 `~/.athena/providers/code-proxy.yaml`，首次创建的「Code Proxy」Provider 默认启用。
@@ -199,6 +201,7 @@ haiku_model: claude-haiku-4-5-20251001
 | Claude | API 超时时间（毫秒） | 600000 |
 | Claude | 客户端归属标识 / AI 提交署名 | 开 |
 | Claude | 实验性 API 特性 / 后台数据收集 / 多代理协作 | 关 |
+| Claude Code | 自动注册 URL Handler | 沿用已有配置，未设置时为开 |
 | 模型定价 | 手动刷新 models.dev 定价 | 首次启动自动拉取 |
 
 修改熔断相关设置后代理会自动重启；修改 API 超时需要手动重启代理生效。

@@ -111,6 +111,37 @@ void main() {
     expect(second, first);
   });
 
+  test('URL Handler 默认沿用手动配置，切换时只在顶层设置或移除禁用项', () async {
+    final file = File(p.join(tempDirectory.path, 'settings.json'));
+    final service = ClaudeCodeSettingService(settingsPath: file.path);
+    final preferences = SharedPreferenceUtil.instance;
+    addTearDown(preferences.clearAll);
+    const key = 'disableDeepLinkRegistration';
+
+    Future<Map<String, dynamic>> sync() async {
+      await service.updateProxySetting(authToken: 'test-token', port: 9123);
+      return jsonDecode(await file.readAsString()) as Map<String, dynamic>;
+    }
+
+    expect(await service.readDeepLinkRegistration(), isTrue);
+    expect(await sync(), isNot(contains(key)));
+    await file.writeAsString(jsonEncode({key: 'disable', 'model': 'opus'}));
+    expect(await sync(), containsPair(key, 'disable'));
+    expect(await service.readDeepLinkRegistration(), isFalse);
+    expect(await preferences.getDeepLinkRegistration(), isNull);
+
+    await preferences.setDeepLinkRegistration(true);
+    expect(await sync(), isNot(contains(key)));
+    expect(await service.readDeepLinkRegistration(), isTrue);
+
+    await preferences.setDeepLinkRegistration(false);
+    final settings = await sync();
+    expect(settings[key], 'disable');
+    expect(settings['env'], isNot(contains(key)));
+    expect(settings['model'], 'opus');
+    expect(await service.readDeepLinkRegistration(), isFalse);
+  });
+
   test('后台数据收集开关按 DISABLE_NONESSENTIAL_TRAFFIC 语义写入', () async {
     final settingsFile = File(p.join(tempDirectory.path, 'settings.json'));
     // 预先写入该变量（模拟用户之前关闭了数据收集）

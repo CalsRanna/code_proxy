@@ -54,6 +54,14 @@ class ClaudeCodeSettingService {
   static const _gatewayModelDiscoveryEnvKey =
       'CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY';
 
+  static const _disableDeepLinkKey = 'disableDeepLinkRegistration';
+
+  Future<bool> readDeepLinkRegistration() =>
+      ProxySettingsFile.serialized(() async {
+        final settings = await _readJsonObject(File(_settingsPath));
+        return settings[_disableDeepLinkKey] != 'disable';
+      });
+
   Future<void> updateProxySetting({
     String? authToken,
     int? port,
@@ -80,6 +88,7 @@ class ClaudeCodeSettingService {
     final experimentalApiFeatures = await instance.getExperimentalApiFeatures();
     final clientAttribution = await instance.getClientAttribution();
     final enableAgentTeams = await instance.getEnableAgentTeams();
+    final deepLinkRegistration = await instance.getDeepLinkRegistration();
     final aiCommitAttribution = await instance.getAiCommitAttribution();
     final token = authToken ?? await instance.getOrCreateProxyAuthToken();
 
@@ -139,6 +148,15 @@ class ClaudeCodeSettingService {
       existing.remove('attribution');
     } else {
       existing['attribution'] = {'commit': '', 'pr': ''};
+    }
+
+    // 首次同步不覆盖手动设置。开启时移除顶层禁用项，恢复 CLI 默认行为。
+    if (deepLinkRegistration != null) {
+      if (deepLinkRegistration) {
+        existing.remove(_disableDeepLinkKey);
+      } else {
+        existing[_disableDeepLinkKey] = 'disable';
+      }
     }
 
     final json = JsonEncoder.withIndent('  ').convert(existing);
