@@ -16,19 +16,6 @@ import 'package:shelf/shelf.dart' as shelf;
 
 import '../../support/authenticated_http_client.dart';
 
-const _modelConfig = DefaultModelConfig(
-  haikuModel: 'configured-haiku',
-  sonnetModel: 'configured-sonnet',
-  opusModel: 'configured-opus',
-);
-const _probe = {
-  'model': 'configured-haiku',
-  'max_tokens': 1,
-  'messages': [
-    {'role': 'user', 'content': '.'},
-  ],
-};
-
 void main() {
   setUp(() {
     DefaultModelConfigService.instance.replaceConfigForTesting(_modelConfig);
@@ -266,3 +253,17 @@ void main() {
     }
   });
 }
+
+const _modelConfig = DefaultModelConfig(
+  haikuModel: 'configured-haiku',
+  sonnetModel: 'configured-sonnet',
+  opusModel: 'configured-opus',
+);
+
+const _probe = {
+  'model': 'configured-haiku',
+  'max_tokens': 1,
+  'messages': [
+    {'role': 'user', 'content': '.'},
+  ],
+};

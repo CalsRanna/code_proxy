@@ -1,7 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
 
-import '../../support/authenticated_http_client.dart';
 import 'package:code_proxy/model/default_model_config.dart';
 import 'package:code_proxy/model/endpoint_entity.dart';
 import 'package:code_proxy/service/default_model_config_service.dart';
@@ -11,6 +10,8 @@ import 'package:code_proxy/service/proxy_server/proxy_server_response.dart';
 import 'package:code_proxy/service/proxy_server/proxy_server_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
+
+import '../../support/authenticated_http_client.dart';
 
 /// Anthropic 格式端点的响应模型伪装（端到端）。
 ///
@@ -257,14 +258,6 @@ void main() {
   });
 }
 
-Future<HttpServer> _startUpstreamServer(
-  Future<void> Function(HttpRequest request) handler,
-) async {
-  final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
-  server.listen(handler);
-  return server;
-}
-
 /// 解析 Anthropic 格式 SSE 文本为 (event, data) 记录列表
 List<(String, Map<String, dynamic>)> _parseSseEvents(String text) {
   final events = <(String, Map<String, dynamic>)>[];
@@ -281,4 +274,12 @@ List<(String, Map<String, dynamic>)> _parseSseEvents(String text) {
     if (event != null && data != null) events.add((event, data));
   }
   return events;
+}
+
+Future<HttpServer> _startUpstreamServer(
+  Future<void> Function(HttpRequest request) handler,
+) async {
+  final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+  server.listen(handler);
+  return server;
 }

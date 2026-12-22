@@ -14,14 +14,14 @@ import 'package:tray_manager/tray_manager.dart';
 class TrayUtil {
   static final TrayUtil instance = TrayUtil._();
 
-  TrayUtil._();
-
   /// 必须一直持有：TrayIcon 被 GC 时会释放原生句柄，图标随之消失。
   /// 同理 Menu 要留着，将来改菜单时还要用。
   // ignore: unused_field
   TrayIcon? _trayIcon;
+
   // ignore: unused_field
   Menu? _menu;
+  TrayUtil._();
 
   Future<void> ensureInitialized() async {
     try {
@@ -38,6 +38,16 @@ class TrayUtil {
     } catch (e, stackTrace) {
       LoggerUtil.instance.e(e, stackTrace: stackTrace);
     }
+  }
+
+  /// 右键点击时由原生层弹出菜单。
+  ///
+  /// 只有 Linux 需要显式设置：面板只在菜单已导出（ItemIsMenu / Menu 属性
+  /// 非空）时才展示它，而原生默认的 [ContextMenuTrigger.none] 不会导出。
+  /// macOS / Windows 由应用自己响应右键事件弹出，保持默认即可。
+  void _applyContextMenuTrigger(TrayIcon trayIcon) {
+    if (!Platform.isLinux) return;
+    trayIcon.setContextMenuTrigger(ContextMenuTrigger.rightClicked);
   }
 
   void _onTrayIconEvent(TrayIconEvent event) {
@@ -74,16 +84,6 @@ class TrayUtil {
     _menu = menu;
     trayIcon.setContextMenu(menu);
     _applyContextMenuTrigger(trayIcon);
-  }
-
-  /// 右键点击时由原生层弹出菜单。
-  ///
-  /// 只有 Linux 需要显式设置：面板只在菜单已导出（ItemIsMenu / Menu 属性
-  /// 非空）时才展示它，而原生默认的 [ContextMenuTrigger.none] 不会导出。
-  /// macOS / Windows 由应用自己响应右键事件弹出，保持默认即可。
-  void _applyContextMenuTrigger(TrayIcon trayIcon) {
-    if (!Platform.isLinux) return;
-    trayIcon.setContextMenuTrigger(ContextMenuTrigger.rightClicked);
   }
 
   Future<void> _setTrayIcon(TrayIcon trayIcon) async {

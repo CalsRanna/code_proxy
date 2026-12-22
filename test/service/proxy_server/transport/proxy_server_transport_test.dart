@@ -6,16 +6,6 @@ import 'package:code_proxy/service/proxy_server/transport/proxy_server_transport
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 
-class _HttpProxy extends HttpOverrides {
-  _HttpProxy(this.port);
-  final int port;
-
-  @override
-  HttpClient createHttpClient(SecurityContext? context) =>
-      super.createHttpClient(context)
-        ..findProxy = (_) => 'PROXY 127.0.0.1:$port';
-}
-
 void main() {
   test('HTTPS 经 HTTP 代理先发明文 CONNECT', () async {
     final proxy = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
@@ -53,4 +43,14 @@ void main() {
       );
     }, _HttpProxy(proxy.port));
   });
+}
+
+class _HttpProxy extends HttpOverrides {
+  final int port;
+  _HttpProxy(this.port);
+
+  @override
+  HttpClient createHttpClient(SecurityContext? context) =>
+      super.createHttpClient(context)
+        ..findProxy = (_) => 'PROXY 127.0.0.1:$port';
 }

@@ -25,15 +25,6 @@ class ProxyServerCircuitBreakerRegistry {
     );
   }
 
-  void reset(String endpointId) {
-    _breakers[endpointId]?.reset();
-  }
-
-  /// 移除端点的断路器实例（用于端点被删除时清理内存）
-  void removeBreaker(String endpointId) {
-    _breakers.remove(endpointId);
-  }
-
   /// 获取当前仍处于 open 状态的端点 ID
   Set<String> getOpenEndpointIds(Iterable<String> endpointIds) {
     final openEndpointIds = <String>{};
@@ -48,5 +39,14 @@ class ProxyServerCircuitBreakerRegistry {
     }
 
     return openEndpointIds;
+  }
+
+  /// 移除端点的断路器实例（用于端点被删除时清理内存）
+  void removeBreaker(String endpointId) {
+    _breakers.remove(endpointId);
+  }
+
+  void reset(String endpointId) {
+    _breakers[endpointId]?.reset();
   }
 }

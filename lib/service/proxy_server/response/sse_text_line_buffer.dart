@@ -6,6 +6,9 @@
 class SseTextLineBuffer {
   final StringBuffer _pending = StringBuffer();
 
+  /// 是否还有未输出的残余（没有换行结尾的尾行）。
+  bool get hasPending => _pending.isNotEmpty;
+
   /// 返回自上次调用以来完整的行（不含行尾换行符）。
   List<String> add(String text) {
     if (text.isEmpty) return const [];
@@ -21,9 +24,6 @@ class SseTextLineBuffer {
 
     return buffered.substring(0, lastNewline).split('\n');
   }
-
-  /// 是否还有未输出的残余（没有换行结尾的尾行）。
-  bool get hasPending => _pending.isNotEmpty;
 
   /// 返回没有换行结尾的残余（可能为空字符串）。
   String flush() {

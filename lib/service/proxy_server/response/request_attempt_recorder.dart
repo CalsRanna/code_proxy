@@ -15,6 +15,30 @@ class RequestAttemptRecorder {
 
   const RequestAttemptRecorder({this.onRequestCompleted});
 
+  void recordException(
+    RequestAttemptContext attempt,
+    Object error, {
+    int statusCode = HttpStatus.badGateway,
+    String? rawResponseBody,
+    String? responseBody,
+  }) {
+    final startTime = attempt.startTime;
+    _record(
+      attempt,
+      ProxyServerResponse(
+        statusCode: statusCode,
+        headers: {},
+        responseTime: startTime == null
+            ? 0
+            : DateTime.now().millisecondsSinceEpoch - startTime,
+        errorBody: error.toString(),
+        rawResponseBody: rawResponseBody,
+        responseBody: responseBody,
+        bodyWriter: attempt.bodyWriter,
+      ),
+    );
+  }
+
   void recordResponse(
     RequestAttemptContext attempt,
     http.StreamedResponse response, {
@@ -38,30 +62,6 @@ class RequestAttemptRecorder {
         errorBody: errorBody,
         responseBody: responseBody,
         rawResponseBody: rawResponseBody,
-        bodyWriter: attempt.bodyWriter,
-      ),
-    );
-  }
-
-  void recordException(
-    RequestAttemptContext attempt,
-    Object error, {
-    int statusCode = HttpStatus.badGateway,
-    String? rawResponseBody,
-    String? responseBody,
-  }) {
-    final startTime = attempt.startTime;
-    _record(
-      attempt,
-      ProxyServerResponse(
-        statusCode: statusCode,
-        headers: {},
-        responseTime: startTime == null
-            ? 0
-            : DateTime.now().millisecondsSinceEpoch - startTime,
-        errorBody: error.toString(),
-        rawResponseBody: rawResponseBody,
-        responseBody: responseBody,
         bodyWriter: attempt.bodyWriter,
       ),
     );

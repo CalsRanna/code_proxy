@@ -7,6 +7,10 @@ import 'package:code_proxy/util/shared_preference_util.dart';
 import 'package:path/path.dart';
 
 class ClaudeDesktopConfigPaths {
+  final String normalConfigDir;
+
+  final String threepConfigDir;
+
   const ClaudeDesktopConfigPaths({
     required this.normalConfigDir,
     required this.threepConfigDir,
@@ -19,7 +23,6 @@ class ClaudeDesktopConfigPaths {
       homeDirectory: PathUtil.instance.getHomeDirectory(),
     );
   }
-
   factory ClaudeDesktopConfigPaths.resolve({
     required String operatingSystem,
     required Map<String, String> environment,
@@ -63,9 +66,6 @@ class ClaudeDesktopConfigPaths {
         );
     }
   }
-
-  final String normalConfigDir;
-  final String threepConfigDir;
 }
 
 /// 管理 Claude Desktop 的第三方推理 (3P) 配置。
@@ -92,28 +92,10 @@ class ClaudeDesktopSettingService {
   static const _profileName = 'Code Proxy';
   static const _profileId = '00000000-0000-4000-8000-0000c0de0001';
 
-  ClaudeDesktopSettingService({ClaudeDesktopConfigPaths? paths})
-    : _paths = paths ?? ClaudeDesktopConfigPaths.current();
-
   final ClaudeDesktopConfigPaths _paths;
 
-  String get _normalConfigDir => _paths.normalConfigDir;
-  String get _threepConfigDir => _paths.threepConfigDir;
-
-  String get _configLibraryDir => join(_threepConfigDir, 'configLibrary');
-  String get _profilePath => join(_configLibraryDir, '$_profileId.json');
-  String get _metaPath => join(_configLibraryDir, '_meta.json');
-  String get _normalConfigPath =>
-      join(_normalConfigDir, 'claude_desktop_config.json');
-  String get _threepConfigPath =>
-      join(_threepConfigDir, 'claude_desktop_config.json');
-
-  List<String> get managedFilePaths => [
-    _profilePath,
-    _metaPath,
-    _normalConfigPath,
-    _threepConfigPath,
-  ];
+  ClaudeDesktopSettingService({ClaudeDesktopConfigPaths? paths})
+    : _paths = paths ?? ClaudeDesktopConfigPaths.current();
 
   /// 检测 Claude Desktop 是否已安装。
   ///
@@ -123,6 +105,24 @@ class ClaudeDesktopSettingService {
   ///   - Windows: %APPDATA%/Claude/
   ///   - Linux:   ~/.config/Claude/
   bool get isClaudeDesktopInstalled => Directory(_normalConfigDir).existsSync();
+  List<String> get managedFilePaths => [
+    _profilePath,
+    _metaPath,
+    _normalConfigPath,
+    _threepConfigPath,
+  ];
+
+  String get _configLibraryDir => join(_threepConfigDir, 'configLibrary');
+  String get _metaPath => join(_configLibraryDir, '_meta.json');
+  String get _normalConfigDir => _paths.normalConfigDir;
+  String get _normalConfigPath =>
+      join(_normalConfigDir, 'claude_desktop_config.json');
+  String get _profilePath => join(_configLibraryDir, '$_profileId.json');
+
+  String get _threepConfigDir => _paths.threepConfigDir;
+
+  String get _threepConfigPath =>
+      join(_threepConfigDir, 'claude_desktop_config.json');
 
   /// 代理启动时：激活 3P 模式并写入 gateway 推理 profile。
   ///
@@ -140,6 +140,47 @@ class ClaudeDesktopSettingService {
       autoModeServerChecks: autoModeServerChecks,
     ),
   );
+
+  Map<String, dynamic> _buildProfile(
+    int port,
+    String token, {
+    required bool backgroundDataCollection,
+    required bool autoModeServerChecks,
+  }) {
+    return {
+      'inferenceProvider': 'gateway',
+      'inferenceGatewayBaseUrl': 'http://localhost:$port',
+      'inferenceGatewayApiKey': token,
+      'inferenceGatewayAuthScheme': 'bearer',
+      'inferenceCredentialKind': 'static',
+      // Auto mode 的服务端检查：桌面端默认开启，会让 Claude Code 在每个
+      // Auto mode 请求里附带 `anthropic-beta: dangerous-tool-use-2026-09-03`
+      // 与 `safeguards` 字段，并要求上游在 message_delta 的
+      // `safeguard_results` 里回裁决。
+      //
+      // 只有 `anthropic` 格式端点能原样透传这两处（请求体仅在模型名被改写
+      // 时才重建、头只剥离逐跳头、响应侧 null 走原始字节）。OpenAI 格式
+      // 端点按白名单重建请求体并剥离 `anthropic-*` 头，回程由
+      // AnthropicSseWriter 手工拼 message_delta，裁决必然丢失，开启只会
+      // 退回内置检查并每个新会话弹一次卡片。
+      //
+      // 默认值与 Anthropic 官方保持一致（开启），是否关闭由设置页决定。
+      // 该键的优先级高于 Claude Code 的 CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS。
+      'inferenceGatewayAutoModeServerChecks': autoModeServerChecks,
+      'disableDeploymentModeChooser': true,
+      // 桌面端 UI（侧边栏底部、账户菜单头部、连接错误横幅）中
+      // 显示的部署名称，替代默认的 provider 标签。
+      'deploymentDisplayName': _profileName,
+      // 与 Claude Code CLI 侧 CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC
+      // 语义对齐：关闭后台数据收集时同时禁止桌面端的遥测与服务出站。
+      if (!backgroundDataCollection) ...{
+        'disableEssentialTelemetry': true,
+        'disableNonessentialTelemetry': true,
+        'disableNonessentialServices': true,
+      },
+      'coworkEgressAllowedHosts': ['*'],
+    };
+  }
 
   Future<void> _updateProxySetting({
     String? authToken,
@@ -200,47 +241,6 @@ class ClaudeDesktopSettingService {
     // 4. 在两个 config 文件中设置 deploymentMode: "3p"
     await _writeJsonFile(_normalConfigPath, normalConfig);
     await _writeJsonFile(_threepConfigPath, threepConfig);
-  }
-
-  Map<String, dynamic> _buildProfile(
-    int port,
-    String token, {
-    required bool backgroundDataCollection,
-    required bool autoModeServerChecks,
-  }) {
-    return {
-      'inferenceProvider': 'gateway',
-      'inferenceGatewayBaseUrl': 'http://localhost:$port',
-      'inferenceGatewayApiKey': token,
-      'inferenceGatewayAuthScheme': 'bearer',
-      'inferenceCredentialKind': 'static',
-      // Auto mode 的服务端检查：桌面端默认开启，会让 Claude Code 在每个
-      // Auto mode 请求里附带 `anthropic-beta: dangerous-tool-use-2026-09-03`
-      // 与 `safeguards` 字段，并要求上游在 message_delta 的
-      // `safeguard_results` 里回裁决。
-      //
-      // 只有 `anthropic` 格式端点能原样透传这两处（请求体仅在模型名被改写
-      // 时才重建、头只剥离逐跳头、响应侧 null 走原始字节）。OpenAI 格式
-      // 端点按白名单重建请求体并剥离 `anthropic-*` 头，回程由
-      // AnthropicSseWriter 手工拼 message_delta，裁决必然丢失，开启只会
-      // 退回内置检查并每个新会话弹一次卡片。
-      //
-      // 默认值与 Anthropic 官方保持一致（开启），是否关闭由设置页决定。
-      // 该键的优先级高于 Claude Code 的 CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS。
-      'inferenceGatewayAutoModeServerChecks': autoModeServerChecks,
-      'disableDeploymentModeChooser': true,
-      // 桌面端 UI（侧边栏底部、账户菜单头部、连接错误横幅）中
-      // 显示的部署名称，替代默认的 provider 标签。
-      'deploymentDisplayName': _profileName,
-      // 与 Claude Code CLI 侧 CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC
-      // 语义对齐：关闭后台数据收集时同时禁止桌面端的遥测与服务出站。
-      if (!backgroundDataCollection) ...{
-        'disableEssentialTelemetry': true,
-        'disableNonessentialTelemetry': true,
-        'disableNonessentialServices': true,
-      },
-      'coworkEgressAllowedHosts': ['*'],
-    };
   }
 
   Future<void> _writeJsonFile(String path, Map<String, dynamic> data) async {

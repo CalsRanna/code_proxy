@@ -7,6 +7,12 @@ import 'package:code_proxy/util/logger_util.dart';
 import 'package:signals/signals.dart';
 
 class HomeViewModel {
+  final ProxyServerController _proxy;
+
+  final DefaultModelConfigService _modelConfig;
+  final ProxyAuditService _audit;
+  final ModelPricingService _pricing;
+  final selectedIndex = signal<int>(0);
   HomeViewModel({
     required ProxyServerController proxy,
     required DefaultModelConfigService modelConfig,
@@ -16,12 +22,6 @@ class HomeViewModel {
        _modelConfig = modelConfig,
        _audit = audit,
        _pricing = pricing;
-
-  final ProxyServerController _proxy;
-  final DefaultModelConfigService _modelConfig;
-  final ProxyAuditService _audit;
-  final ModelPricingService _pricing;
-  final selectedIndex = signal<int>(0);
 
   String get modelConfigPath => _modelConfig.getConfigPath();
 

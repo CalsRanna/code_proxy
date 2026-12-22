@@ -199,6 +199,30 @@ class _EndpointFormDialogState extends State<EndpointFormDialog> {
     _apiFormat = widget.endpoint?.apiFormat ?? EndpointApiFormat.anthropic;
   }
 
+  /// API 格式的显示文案
+  String _apiFormatLabel(EndpointApiFormat format) {
+    switch (format) {
+      case EndpointApiFormat.anthropic:
+        return 'Anthropic';
+      case EndpointApiFormat.openaiChat:
+        return 'Chat Completions';
+      case EndpointApiFormat.openaiResponses:
+        return 'Responses';
+    }
+  }
+
+  /// 认证方式的显示文案
+  String _authModeLabel(EndpointAuthMode mode) {
+    switch (mode) {
+      case EndpointAuthMode.preserve:
+        return 'Default';
+      case EndpointAuthMode.xApiKey:
+        return 'x-api-key';
+      case EndpointAuthMode.bearer:
+        return 'Bearer';
+    }
+  }
+
   String _buildTitle() {
     if (widget.endpoint == null) return '添加端点';
     if (widget.endpoint!.id.isEmpty) return '克隆端点';
@@ -283,30 +307,6 @@ class _EndpointFormDialogState extends State<EndpointFormDialog> {
       return uri.hasScheme && uri.hasAuthority;
     } catch (e) {
       return false;
-    }
-  }
-
-  /// 认证方式的显示文案
-  String _authModeLabel(EndpointAuthMode mode) {
-    switch (mode) {
-      case EndpointAuthMode.preserve:
-        return 'Default';
-      case EndpointAuthMode.xApiKey:
-        return 'x-api-key';
-      case EndpointAuthMode.bearer:
-        return 'Bearer';
-    }
-  }
-
-  /// API 格式的显示文案
-  String _apiFormatLabel(EndpointApiFormat format) {
-    switch (format) {
-      case EndpointApiFormat.anthropic:
-        return 'Anthropic';
-      case EndpointApiFormat.openaiChat:
-        return 'Chat Completions';
-      case EndpointApiFormat.openaiResponses:
-        return 'Responses';
     }
   }
 }

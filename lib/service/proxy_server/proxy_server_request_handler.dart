@@ -14,18 +14,76 @@ import 'package:code_proxy/util/logger_util.dart';
 import 'package:http/http.dart' as http;
 import 'package:shelf/shelf.dart' as shelf;
 
+/// 一次出站尝试的请求：出站请求本身，以及实际写进请求体的模型名。
+class PreparedRequest {
+  /// 已完成模型映射与协议转换的出站请求。
+  final http.Request request;
+
+  /// 实际写进请求体的模型名；与 [ProcessedRequestBody.mappedModel] 同源。
+  final String? mappedModel;
+
+  const PreparedRequest(this.request, this.mappedModel);
+}
+
+/// 处理后的请求体字节，以及其中携带的（映射后）模型名。
+///
+/// 模型名单独回传，避免调用方为了判断模型族而把请求体再解析一遍。
+/// 处理后的请求体字节，以及实际写进请求体的（映射后）模型名。
+///
+/// 模型名单独回传，避免调用方为了判断模型族或记录日志而把请求体再解析一遍。
+class ProcessedRequestBody {
+  final List<int> bytes;
+
+  /// 映射后的模型名；请求体无 model 字段、解析失败或模型非字符串时为 null。
+  final String? mappedModel;
+
+  const ProcessedRequestBody(this.bytes, {required this.mappedModel});
+}
+
+/// 单个代理请求内的请求体处理缓存。
+///
+/// 模型映射与协议转换的结果只取决于端点配置，因此同一端点的重试可以直接
+/// 复用上一次的结果，避免对大请求体重复 decode + encode。
+///
+/// 按请求创建、随请求丢弃：不跨请求共享，也就不会在并发请求之间串状态。
+class ProxyServerBodyCache {
+  final Map<String, ProcessedRequestBody> _byEndpointId = {};
+
+  ProcessedRequestBody putIfAbsent(
+    String endpointId,
+    ProcessedRequestBody Function() compute,
+  ) {
+    return _byEndpointId.putIfAbsent(endpointId, compute);
+  }
+}
+
 /// 请求处理器 - 负责请求准备和转发
 class ProxyServerRequestHandler {
+  /// 逐跳（hop-by-hop）头只对单段连接有意义，代理必须剥离而不是转发。
+  ///
+  /// 实测 shelf 会把客户端的 `connection` / `te` / `upgrade` 原样交到
+  /// handler，若直接转发给上游，可能与代理自己设置的 content-length 语义
+  /// 冲突，或让上游误以为客户端要求协议升级。`transfer-encoding` 在
+  /// dart:io 层就已被消费（不会出现在 shelf headers 中），仍按 RFC 7230
+  /// §6.1 一并列出。
+  ///
+  /// host / content-length 一并移除：目标主机已变，长度由出站请求重新计算。
+  static const _hopByHopHeaders = [
+    'connection',
+    'keep-alive',
+    'te',
+    'trailer',
+    'transfer-encoding',
+    'upgrade',
+    'proxy-connection',
+  ];
   final ProxyServerTransport _transport;
   final ProxyServerConfig config;
   final OpenAiChatRequestConverter _openAiRequestConverter =
       const OpenAiChatRequestConverter();
+
   final OpenAiResponsesRequestConverter _openAiResponsesRequestConverter =
       const OpenAiResponsesRequestConverter();
-
-  /// 端点是否需要代理完成协议转换（OpenAI 两大 API 格式）
-  static bool _needsConversion(EndpointEntity endpoint) =>
-      endpoint.apiFormat != EndpointApiFormat.anthropic;
 
   ProxyServerRequestHandler(this.config)
     : _transport = ProxyServerTransport(apiTimeoutMs: config.apiTimeoutMs);
@@ -82,84 +140,6 @@ class ProxyServerRequestHandler {
     return Uri.parse(url);
   }
 
-  /// 解析实际转发路径。
-  ///
-  /// OpenAI 格式端点将 POST /v1/messages 重写为对应 API 路径：
-  /// - chat completions：baseUrl 已以 /v1 结尾 → /chat/completions，
-  ///   否则 → /v1/chat/completions
-  /// - responses：baseUrl 已以 /v1 结尾 → /responses，否则 → /v1/responses
-  ///
-  /// 其他路径（正常流量中不会出现：count_tokens/models 由 LocalResponder
-  /// 本地应答）原样透传并告警。
-  ///
-  /// 注意：`request.url.path` 是不带前导斜杠的相对路径
-  /// （_proxyHandler 直接挂载在 shelf_io.serve 上，无前缀剥离），
-  /// 这里统一归一化为绝对路径再比较。
-  String _resolveForwardPath(EndpointEntity endpoint, String originalPath) {
-    if (endpoint.apiFormat == EndpointApiFormat.anthropic) return originalPath;
-
-    final normalized = originalPath.startsWith('/')
-        ? originalPath
-        : '/$originalPath';
-    if (normalized != '/v1/messages') {
-      LoggerUtil.instance.w(
-        'OpenAI-format endpoint received unexpected path "$originalPath", '
-        'forwarding as-is',
-      );
-      return originalPath;
-    }
-    final baseUrl = (endpoint.baseUrl ?? '').replaceAll(RegExp(r'/+$'), '');
-    final hasV1Suffix = baseUrl.endsWith('/v1');
-    switch (endpoint.apiFormat) {
-      case EndpointApiFormat.openaiChat:
-        return hasV1Suffix ? '/chat/completions' : '/v1/chat/completions';
-      case EndpointApiFormat.openaiResponses:
-        return hasV1Suffix ? '/responses' : '/v1/responses';
-      case EndpointApiFormat.anthropic:
-        return originalPath;
-    }
-  }
-
-  /// 准备请求头
-  Map<String, String> _prepareHeaders(
-    shelf.Request request,
-    EndpointEntity endpoint,
-    String? model,
-  ) {
-    final headers = Map<String, String>.from(request.headers);
-
-    // OpenAI 格式端点走独立的头部处理
-    if (_needsConversion(endpoint)) {
-      return _prepareOpenAiHeaders(headers, endpoint);
-    }
-
-    // 保留客户端原始的认证方式，只替换 key 值
-    _replaceAuthToken(headers, endpoint);
-    _stripNonForwardableHeaders(headers);
-    // 将 accept-encoding 限制为 gzip, deflate
-    //
-    // 原因：Dart 标准库仅支持 gzip/deflate 解压，不支持 brotli(br)/zstd。
-    // 客户端（如 Claude Code CLI）原始请求中携带 accept-encoding: gzip, deflate, br, zstd，
-    // 当上游 API 返回 brotli 压缩的响应时，代理无法解压以提取 token 使用量和记录审计日志。
-    // 修改此头不会影响上游处理请求，accept-encoding 是标准的 HTTP 内容协商头，
-    // 各类代理和 CDN 在链路中修改它是常规行为。
-    //
-    // 替代方案：引入第三方包支持 brotli/zstd 解压，保持请求头不变：
-    //   - brotli (pub.dev/packages/brotli): 纯 Dart 实现，推荐，无 FFI 依赖
-    //   - es_compression (pub.dev/packages/es_compression): FFI 实现，
-    //     同时支持 brotli/lz4/zstd，性能更好但需要预编译二进制
-    headers['accept-encoding'] = 'gzip, deflate';
-
-    // 自动注入 1M 上下文支持头。
-    //
-    // 某些上游端点（如 AnyRouter）已将 1M 上下文设为默认要求，
-    // 不携带此头的请求会被拒绝。Claude Desktop 的健康检查探针
-    // 不发送此头，会导致探针失败。
-    _injectOneMContextHeader(headers, request.requestedUri.path, model);
-
-    return headers;
-  }
-
   /// 注入 1M 上下文需要的 beta 头。
   ///
   /// 某些上游端点（如 AnyRouter）已将 1M 上下文设为默认要求，不携带
@@ -208,59 +188,44 @@ class ProxyServerRequestHandler {
     headers['anthropic-beta'] = parts.join(',');
   }
 
-  /// 逐跳（hop-by-hop）头只对单段连接有意义，代理必须剥离而不是转发。
-  ///
-  /// 实测 shelf 会把客户端的 `connection` / `te` / `upgrade` 原样交到
-  /// handler，若直接转发给上游，可能与代理自己设置的 content-length 语义
-  /// 冲突，或让上游误以为客户端要求协议升级。`transfer-encoding` 在
-  /// dart:io 层就已被消费（不会出现在 shelf headers 中），仍按 RFC 7230
-  /// §6.1 一并列出。
-  ///
-  /// host / content-length 一并移除：目标主机已变，长度由出站请求重新计算。
-  static const _hopByHopHeaders = [
-    'connection',
-    'keep-alive',
-    'te',
-    'trailer',
-    'transfer-encoding',
-    'upgrade',
-    'proxy-connection',
-  ];
+  /// 准备请求头
+  Map<String, String> _prepareHeaders(
+    shelf.Request request,
+    EndpointEntity endpoint,
+    String? model,
+  ) {
+    final headers = Map<String, String>.from(request.headers);
 
-  static void _stripNonForwardableHeaders(Map<String, String> headers) {
-    headers.remove('host');
-    headers.remove('content-length');
-    for (final name in _hopByHopHeaders) {
-      headers.remove(name);
+    // OpenAI 格式端点走独立的头部处理
+    if (_needsConversion(endpoint)) {
+      return _prepareOpenAiHeaders(headers, endpoint);
     }
-  }
 
-  /// 根据端点的认证方式配置替换 key 值
-  ///
-  /// - preserve: 保持客户端原始的认证方式（如果客户端使用 x-api-key，
-  ///   则替换 x-api-key 的值；如果客户端使用 Authorization: Bearer，
-  ///   则替换 Bearer token；两者都没有则默认 x-api-key）
-  /// - xApiKey: 强制使用 x-api-key（如 OpenCode Go 的 /v1/messages 只认此头）
-  /// - bearer: 强制使用 Authorization: Bearer
-  void _replaceAuthToken(Map<String, String> headers, EndpointEntity endpoint) {
-    final token = endpoint.authToken ?? '';
-    switch (endpoint.authMode) {
-      case EndpointAuthMode.preserve:
-        if (headers.containsKey('x-api-key')) {
-          headers.remove('authorization');
-          headers['x-api-key'] = token;
-        } else if (headers.containsKey('authorization')) {
-          headers['authorization'] = 'Bearer $token';
-        } else {
-          headers['x-api-key'] = token;
-        }
-      case EndpointAuthMode.xApiKey:
-        headers.remove('authorization');
-        headers['x-api-key'] = token;
-      case EndpointAuthMode.bearer:
-        headers.remove('x-api-key');
-        headers['authorization'] = 'Bearer $token';
-    }
+    // 保留客户端原始的认证方式，只替换 key 值
+    _replaceAuthToken(headers, endpoint);
+    _stripNonForwardableHeaders(headers);
+    // 将 accept-encoding 限制为 gzip, deflate
+    //
+    // 原因：Dart 标准库仅支持 gzip/deflate 解压，不支持 brotli(br)/zstd。
+    // 客户端（如 Claude Code CLI）原始请求中携带 accept-encoding: gzip, deflate, br, zstd，
+    // 当上游 API 返回 brotli 压缩的响应时，代理无法解压以提取 token 使用量和记录审计日志。
+    // 修改此头不会影响上游处理请求，accept-encoding 是标准的 HTTP 内容协商头，
+    // 各类代理和 CDN 在链路中修改它是常规行为。
+    //
+    // 替代方案：引入第三方包支持 brotli/zstd 解压，保持请求头不变：
+    //   - brotli (pub.dev/packages/brotli): 纯 Dart 实现，推荐，无 FFI 依赖
+    //   - es_compression (pub.dev/packages/es_compression): FFI 实现，
+    //     同时支持 brotli/lz4/zstd，性能更好但需要预编译二进制
+    headers['accept-encoding'] = 'gzip, deflate';
+
+    // 自动注入 1M 上下文支持头。
+    //
+    // 某些上游端点（如 AnyRouter）已将 1M 上下文设为默认要求，
+    // 不携带此头的请求会被拒绝。Claude Desktop 的健康检查探针
+    // 不发送此头，会导致探针失败。
+    _injectOneMContextHeader(headers, request.requestedUri.path, model);
+
+    return headers;
   }
 
   /// OpenAI Chat Completions 端点的请求头处理。
@@ -366,47 +331,82 @@ class ProxyServerRequestHandler {
       return ProcessedRequestBody(body.bytes, mappedModel: null);
     }
   }
-}
 
-/// 处理后的请求体字节，以及其中携带的（映射后）模型名。
-///
-/// 模型名单独回传，避免调用方为了判断模型族而把请求体再解析一遍。
-/// 处理后的请求体字节，以及实际写进请求体的（映射后）模型名。
-///
-/// 模型名单独回传，避免调用方为了判断模型族或记录日志而把请求体再解析一遍。
-class ProcessedRequestBody {
-  final List<int> bytes;
+  /// 根据端点的认证方式配置替换 key 值
+  ///
+  /// - preserve: 保持客户端原始的认证方式（如果客户端使用 x-api-key，
+  ///   则替换 x-api-key 的值；如果客户端使用 Authorization: Bearer，
+  ///   则替换 Bearer token；两者都没有则默认 x-api-key）
+  /// - xApiKey: 强制使用 x-api-key（如 OpenCode Go 的 /v1/messages 只认此头）
+  /// - bearer: 强制使用 Authorization: Bearer
+  void _replaceAuthToken(Map<String, String> headers, EndpointEntity endpoint) {
+    final token = endpoint.authToken ?? '';
+    switch (endpoint.authMode) {
+      case EndpointAuthMode.preserve:
+        if (headers.containsKey('x-api-key')) {
+          headers.remove('authorization');
+          headers['x-api-key'] = token;
+        } else if (headers.containsKey('authorization')) {
+          headers['authorization'] = 'Bearer $token';
+        } else {
+          headers['x-api-key'] = token;
+        }
+      case EndpointAuthMode.xApiKey:
+        headers.remove('authorization');
+        headers['x-api-key'] = token;
+      case EndpointAuthMode.bearer:
+        headers.remove('x-api-key');
+        headers['authorization'] = 'Bearer $token';
+    }
+  }
 
-  /// 映射后的模型名；请求体无 model 字段、解析失败或模型非字符串时为 null。
-  final String? mappedModel;
+  /// 解析实际转发路径。
+  ///
+  /// OpenAI 格式端点将 POST /v1/messages 重写为对应 API 路径：
+  /// - chat completions：baseUrl 已以 /v1 结尾 → /chat/completions，
+  ///   否则 → /v1/chat/completions
+  /// - responses：baseUrl 已以 /v1 结尾 → /responses，否则 → /v1/responses
+  ///
+  /// 其他路径（正常流量中不会出现：count_tokens/models 由 LocalResponder
+  /// 本地应答）原样透传并告警。
+  ///
+  /// 注意：`request.url.path` 是不带前导斜杠的相对路径
+  /// （_proxyHandler 直接挂载在 shelf_io.serve 上，无前缀剥离），
+  /// 这里统一归一化为绝对路径再比较。
+  String _resolveForwardPath(EndpointEntity endpoint, String originalPath) {
+    if (endpoint.apiFormat == EndpointApiFormat.anthropic) return originalPath;
 
-  const ProcessedRequestBody(this.bytes, {required this.mappedModel});
-}
+    final normalized = originalPath.startsWith('/')
+        ? originalPath
+        : '/$originalPath';
+    if (normalized != '/v1/messages') {
+      LoggerUtil.instance.w(
+        'OpenAI-format endpoint received unexpected path "$originalPath", '
+        'forwarding as-is',
+      );
+      return originalPath;
+    }
+    final baseUrl = (endpoint.baseUrl ?? '').replaceAll(RegExp(r'/+$'), '');
+    final hasV1Suffix = baseUrl.endsWith('/v1');
+    switch (endpoint.apiFormat) {
+      case EndpointApiFormat.openaiChat:
+        return hasV1Suffix ? '/chat/completions' : '/v1/chat/completions';
+      case EndpointApiFormat.openaiResponses:
+        return hasV1Suffix ? '/responses' : '/v1/responses';
+      case EndpointApiFormat.anthropic:
+        return originalPath;
+    }
+  }
 
-/// 一次出站尝试的请求：出站请求本身，以及实际写进请求体的模型名。
-class PreparedRequest {
-  /// 已完成模型映射与协议转换的出站请求。
-  final http.Request request;
+  /// 端点是否需要代理完成协议转换（OpenAI 两大 API 格式）
+  static bool _needsConversion(EndpointEntity endpoint) =>
+      endpoint.apiFormat != EndpointApiFormat.anthropic;
 
-  /// 实际写进请求体的模型名；与 [ProcessedRequestBody.mappedModel] 同源。
-  final String? mappedModel;
-
-  const PreparedRequest(this.request, this.mappedModel);
-}
-
-/// 单个代理请求内的请求体处理缓存。
-///
-/// 模型映射与协议转换的结果只取决于端点配置，因此同一端点的重试可以直接
-/// 复用上一次的结果，避免对大请求体重复 decode + encode。
-///
-/// 按请求创建、随请求丢弃：不跨请求共享，也就不会在并发请求之间串状态。
-class ProxyServerBodyCache {
-  final Map<String, ProcessedRequestBody> _byEndpointId = {};
-
-  ProcessedRequestBody putIfAbsent(
-    String endpointId,
-    ProcessedRequestBody Function() compute,
-  ) {
-    return _byEndpointId.putIfAbsent(endpointId, compute);
+  static void _stripNonForwardableHeaders(Map<String, String> headers) {
+    headers.remove('host');
+    headers.remove('content-length');
+    for (final name in _hopByHopHeaders) {
+      headers.remove(name);
+    }
   }
 }

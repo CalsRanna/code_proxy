@@ -1,6 +1,8 @@
 import 'package:auto_route/auto_route.dart';
 import 'package:code_proxy/router/router.gr.dart';
 
+final router = CodeProxyRouter();
+
 @AutoRouterConfig()
 class CodeProxyRouter extends RootStackRouter {
   @override
@@ -8,5 +10,3 @@ class CodeProxyRouter extends RootStackRouter {
     AutoRoute(page: HomeRoute.page, initial: true),
   ];
 }
-
-final router = CodeProxyRouter();

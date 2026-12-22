@@ -9,6 +9,48 @@ class MacOSWindowButtons extends StatefulWidget {
   State<MacOSWindowButtons> createState() => _MacOSWindowButtonsState();
 }
 
+class _MacOSButton extends StatefulWidget {
+  final Color color;
+  final IconData iconData;
+  final VoidCallback onPressed;
+
+  const _MacOSButton({
+    required this.color,
+    required this.iconData,
+    required this.onPressed,
+  });
+
+  @override
+  State<_MacOSButton> createState() => _MacOSButtonState();
+}
+
+class _MacOSButtonState extends State<_MacOSButton> {
+  bool _isHovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    var icon = Icon(
+      widget.iconData,
+      size: 10,
+      color: Colors.black.withValues(alpha: 0.7),
+    );
+    var boxDecoration = BoxDecoration(
+      color: widget.color,
+      shape: BoxShape.circle,
+    );
+    var container = Container(
+      decoration: boxDecoration,
+      padding: EdgeInsets.all(2),
+      child: _isHovered ? icon : SizedBox.square(dimension: 10),
+    );
+    return MouseRegion(
+      onEnter: (_) => setState(() => _isHovered = true),
+      onExit: (_) => setState(() => _isHovered = false),
+      child: GestureDetector(onTap: widget.onPressed, child: container),
+    );
+  }
+}
+
 class _MacOSWindowButtonsState extends State<MacOSWindowButtons> {
   bool _isMaximized = false;
 
@@ -59,47 +101,5 @@ class _MacOSWindowButtonsState extends State<MacOSWindowButtons> {
       WindowUtil.instance.maximize();
     }
     _checkMaximized();
-  }
-}
-
-class _MacOSButton extends StatefulWidget {
-  final Color color;
-  final IconData iconData;
-  final VoidCallback onPressed;
-
-  const _MacOSButton({
-    required this.color,
-    required this.iconData,
-    required this.onPressed,
-  });
-
-  @override
-  State<_MacOSButton> createState() => _MacOSButtonState();
-}
-
-class _MacOSButtonState extends State<_MacOSButton> {
-  bool _isHovered = false;
-
-  @override
-  Widget build(BuildContext context) {
-    var icon = Icon(
-      widget.iconData,
-      size: 10,
-      color: Colors.black.withValues(alpha: 0.7),
-    );
-    var boxDecoration = BoxDecoration(
-      color: widget.color,
-      shape: BoxShape.circle,
-    );
-    var container = Container(
-      decoration: boxDecoration,
-      padding: EdgeInsets.all(2),
-      child: _isHovered ? icon : SizedBox.square(dimension: 10),
-    );
-    return MouseRegion(
-      onEnter: (_) => setState(() => _isHovered = true),
-      onExit: (_) => setState(() => _isHovered = false),
-      child: GestureDetector(onTap: widget.onPressed, child: container),
-    );
   }
 }

@@ -14,6 +14,30 @@ class ProxyServerClientConnections extends Stream<Socket>
 
   ProxyServerClientConnections(this._server);
 
+  @override
+  InternetAddress get address => _server.address;
+
+  @override
+  int get port => _server.port;
+
+  @override
+  Future<ServerSocket> close() => _server.close();
+
+  @override
+  StreamSubscription<Socket> listen(
+    void Function(Socket)? onData, {
+    Function? onError,
+    void Function()? onDone,
+    bool? cancelOnError,
+  }) => _server
+      .map(_trackSocket)
+      .listen(
+        onData,
+        onError: onError,
+        onDone: onDone,
+        cancelOnError: cancelOnError,
+      );
+
   /// Links only the current request; keep-alive requests get separate tokens.
   void Function() track(
     HttpConnectionInfo info,
@@ -42,30 +66,6 @@ class ProxyServerClientConnections extends Stream<Socket>
 
     return _ObservedSocket(socket, disconnected);
   }
-
-  @override
-  StreamSubscription<Socket> listen(
-    void Function(Socket)? onData, {
-    Function? onError,
-    void Function()? onDone,
-    bool? cancelOnError,
-  }) => _server
-      .map(_trackSocket)
-      .listen(
-        onData,
-        onError: onError,
-        onDone: onDone,
-        cancelOnError: cancelOnError,
-      );
-
-  @override
-  InternetAddress get address => _server.address;
-
-  @override
-  int get port => _server.port;
-
-  @override
-  Future<ServerSocket> close() => _server.close();
 }
 
 class _ObservedSocket extends StreamView<Uint8List> implements Socket {
@@ -89,13 +89,16 @@ class _ObservedSocket extends StreamView<Uint8List> implements Socket {
       );
 
   @override
-  void destroy() {
-    _disconnected();
-    _socket.destroy();
-  }
+  InternetAddress get address => _socket.address;
 
   @override
-  InternetAddress get address => _socket.address;
+  Future get done => _socket.done;
+
+  @override
+  Encoding get encoding => _socket.encoding;
+
+  @override
+  set encoding(Encoding value) => _socket.encoding = value;
 
   @override
   int get port => _socket.port;
@@ -107,23 +110,6 @@ class _ObservedSocket extends StreamView<Uint8List> implements Socket {
   int get remotePort => _socket.remotePort;
 
   @override
-  bool setOption(SocketOption option, bool enabled) =>
-      _socket.setOption(option, enabled);
-
-  @override
-  Uint8List getRawOption(RawSocketOption option) =>
-      _socket.getRawOption(option);
-
-  @override
-  void setRawOption(RawSocketOption option) => _socket.setRawOption(option);
-
-  @override
-  Encoding get encoding => _socket.encoding;
-
-  @override
-  set encoding(Encoding value) => _socket.encoding = value;
-
-  @override
   void add(List<int> data) => _socket.add(data);
 
   @override
@@ -132,6 +118,29 @@ class _ObservedSocket extends StreamView<Uint8List> implements Socket {
 
   @override
   Future<void> addStream(Stream<List<int>> stream) => _socket.addStream(stream);
+
+  @override
+  Future close() => _socket.close();
+
+  @override
+  void destroy() {
+    _disconnected();
+    _socket.destroy();
+  }
+
+  @override
+  Future<void> flush() => _socket.flush();
+
+  @override
+  Uint8List getRawOption(RawSocketOption option) =>
+      _socket.getRawOption(option);
+
+  @override
+  bool setOption(SocketOption option, bool enabled) =>
+      _socket.setOption(option, enabled);
+
+  @override
+  void setRawOption(RawSocketOption option) => _socket.setRawOption(option);
 
   @override
   void write(Object? object) => _socket.write(object);
@@ -145,13 +154,4 @@ class _ObservedSocket extends StreamView<Uint8List> implements Socket {
 
   @override
   void writeln([Object? object = '']) => _socket.writeln(object);
-
-  @override
-  Future<void> flush() => _socket.flush();
-
-  @override
-  Future close() => _socket.close();
-
-  @override
-  Future get done => _socket.done;
 }

@@ -3,13 +3,23 @@ import 'package:code_proxy/service/athena_setting_service.dart';
 import 'package:code_proxy/service/claude_code_setting_service.dart';
 import 'package:code_proxy/service/claude_desktop_setting_service.dart';
 import 'package:code_proxy/service/pi_setting_service.dart';
-import 'package:code_proxy/service/proxy_settings_snapshot.dart';
 import 'package:code_proxy/service/proxy_settings_file.dart';
+import 'package:code_proxy/service/proxy_settings_snapshot.dart';
 import 'package:code_proxy/service/raycast_agent_setting_service.dart';
 import 'package:code_proxy/util/logger_util.dart';
 import 'package:code_proxy/util/shared_preference_util.dart';
 
 class ProxyClientSettingsService {
+  final SharedPreferenceUtil preferences;
+
+  final ClaudeCodeSettingService code;
+  final ClaudeDesktopSettingService desktop;
+  final AthenaSettingService? athena;
+  final Future<void> Function()? onAthenaSyncFailed;
+  final PiSettingService? pi;
+  final Future<void> Function()? onPiSyncFailed;
+  final RaycastAgentSettingService? raycastAgent;
+  final Future<void> Function()? onRaycastAgentSyncFailed;
   ProxyClientSettingsService({
     SharedPreferenceUtil? preferences,
     required this.code,
@@ -21,16 +31,6 @@ class ProxyClientSettingsService {
     this.raycastAgent,
     this.onRaycastAgentSyncFailed,
   }) : preferences = preferences ?? SharedPreferenceUtil.instance;
-
-  final SharedPreferenceUtil preferences;
-  final ClaudeCodeSettingService code;
-  final ClaudeDesktopSettingService desktop;
-  final AthenaSettingService? athena;
-  final Future<void> Function()? onAthenaSyncFailed;
-  final PiSettingService? pi;
-  final Future<void> Function()? onPiSyncFailed;
-  final RaycastAgentSettingService? raycastAgent;
-  final Future<void> Function()? onRaycastAgentSyncFailed;
 
   /// 单独同步一个客户端；设置页重新开启或点击「立即同步」时使用。
   ///
@@ -63,21 +63,10 @@ class ProxyClientSettingsService {
     }
   }
 
-  Future<String?> _syncClaude(
-    ProxyClientId client,
-    Future<void> Function() write,
-  ) async {
-    try {
-      await write();
-      return null;
-    } catch (error) {
-      // 异常可能包含原配置片段，只记录类型；提示文案保持笼统。
-      LoggerUtil.instance.w(
-        'Failed to sync ${client.label} settings (${error.runtimeType})',
+  Future<void> update({required String authToken, required int port}) =>
+      ProxySettingsFile.serialized(
+        () => _update(authToken: authToken, port: port),
       );
-      return '${client.label} 配置同步失败，请检查配置文件的格式和写入权限。';
-    }
-  }
 
   /// Athena 是可选集成，失败不撤销 Claude 配置或停止已监听的代理。
   Future<String?> updateAthena({
@@ -152,10 +141,21 @@ class ProxyClientSettingsService {
     }
   }
 
-  Future<void> update({required String authToken, required int port}) =>
-      ProxySettingsFile.serialized(
-        () => _update(authToken: authToken, port: port),
+  Future<String?> _syncClaude(
+    ProxyClientId client,
+    Future<void> Function() write,
+  ) async {
+    try {
+      await write();
+      return null;
+    } catch (error) {
+      // 异常可能包含原配置片段，只记录类型；提示文案保持笼统。
+      LoggerUtil.instance.w(
+        'Failed to sync ${client.label} settings (${error.runtimeType})',
       );
+      return '${client.label} 配置同步失败，请检查配置文件的格式和写入权限。';
+    }
+  }
 
   Future<void> _update({required String authToken, required int port}) async {
     final codeEnabled = await preferences.getProxyClientEnabled(

@@ -45,11 +45,6 @@ class WindowUtil with WindowListener {
     });
   }
 
-  @override
-  void onWindowClose() {
-    hide();
-  }
-
   Future<void> hide() async {
     await windowManager.setSkipTaskbar(true);
     await windowManager.hide();
@@ -65,6 +60,11 @@ class WindowUtil with WindowListener {
 
   Future<void> minimize() async {
     await windowManager.minimize();
+  }
+
+  @override
+  void onWindowClose() {
+    hide();
   }
 
   Future<void> show() async {

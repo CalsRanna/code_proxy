@@ -15,21 +15,51 @@ import 'package:path/path.dart' as p;
 class ProxyAuditService {
   static final ProxyAuditService instance = ProxyAuditService();
 
-  ProxyAuditService({String? auditDirectory})
-    : _auditDirectoryOverride = auditDirectory;
-
   static const _redactedValue = '[REDACTED]';
+
   final String? _auditDirectoryOverride;
   bool _tempDirectoryReady = false;
+  ProxyAuditService({String? auditDirectory})
+    : _auditDirectoryOverride = auditDirectory;
 
   String get _auditDirectory =>
       _auditDirectoryOverride ??
       '${PathUtil.instance.getHomeDirectory()}/.code_proxy/audit';
 
-  /// 创建一次流式响应正文的写入器；首次写入才在 `.tmp` 下落临时文件。
-  ProxyAuditBodyWriter startBodyWriter() {
-    _ensureTempDirectory();
-    return ProxyAuditBodyWriter(tempDirectory: _tempDirectory);
+  String get _tempDirectory => '$_auditDirectory/.tmp';
+
+  /// 删除早于「审计日志保留天数」的日期目录，返回删除的目录数。
+  ///
+  /// 清理失败只记录日志，不向上抛出：启动路径是 fire-and-forget 调用，
+  /// 手动触发路径由调用方决定如何提示。
+  Future<int> cleanExpiredLogs() async {
+    try {
+      final retainDays = await SharedPreferenceUtil.instance
+          .getAuditRetainDays();
+      final auditDir = Directory(_auditDirectory);
+
+      if (!await auditDir.exists()) return 0;
+
+      final cutoffDate = DateTime.now().subtract(Duration(days: retainDays));
+      var deleted = 0;
+
+      await for (final entity in auditDir.list()) {
+        if (entity is Directory) {
+          final dirName = p.basename(entity.path);
+          final dirDate = DateTime.tryParse(dirName);
+
+          if (dirDate != null && dirDate.isBefore(cutoffDate)) {
+            await entity.delete(recursive: true);
+            deleted++;
+            LoggerUtil.instance.i('Deleted expired audit directory: $dirName');
+          }
+        }
+      }
+      return deleted;
+    } catch (e) {
+      LoggerUtil.instance.e('Failed to clean expired audit logs: $e');
+      return 0;
+    }
   }
 
   /// 清空 `.tmp`：进程重启时不可能有在途请求，残留一律是崩溃遗留。
@@ -49,16 +79,10 @@ class ProxyAuditService {
     }
   }
 
-  String get _tempDirectory => '$_auditDirectory/.tmp';
-
-  void _ensureTempDirectory() {
-    if (_tempDirectoryReady) return;
-    try {
-      Directory(_tempDirectory).createSync(recursive: true);
-      _tempDirectoryReady = true;
-    } catch (e) {
-      LoggerUtil.instance.w('Failed to create audit temp directory: $e');
-    }
+  /// 创建一次流式响应正文的写入器；首次写入才在 `.tmp` 下落临时文件。
+  ProxyAuditBodyWriter startBodyWriter() {
+    _ensureTempDirectory();
+    return ProxyAuditBodyWriter(tempDirectory: _tempDirectory);
   }
 
   /// 落盘一次请求的审计。
@@ -151,6 +175,16 @@ class ProxyAuditService {
     }
   }
 
+  void _ensureTempDirectory() {
+    if (_tempDirectoryReady) return;
+    try {
+      Directory(_tempDirectory).createSync(recursive: true);
+      _tempDirectoryReady = true;
+    } catch (e) {
+      LoggerUtil.instance.w('Failed to create audit temp directory: $e');
+    }
+  }
+
   static Map<String, String> _redactHeaders(Map<String, String>? headers) {
     if (headers == null) return const {};
 
@@ -169,39 +203,5 @@ class ProxyAuditService {
           normalized.contains('credential');
       return MapEntry(name, sensitive ? _redactedValue : value);
     });
-  }
-
-  /// 删除早于「审计日志保留天数」的日期目录，返回删除的目录数。
-  ///
-  /// 清理失败只记录日志，不向上抛出：启动路径是 fire-and-forget 调用，
-  /// 手动触发路径由调用方决定如何提示。
-  Future<int> cleanExpiredLogs() async {
-    try {
-      final retainDays = await SharedPreferenceUtil.instance
-          .getAuditRetainDays();
-      final auditDir = Directory(_auditDirectory);
-
-      if (!await auditDir.exists()) return 0;
-
-      final cutoffDate = DateTime.now().subtract(Duration(days: retainDays));
-      var deleted = 0;
-
-      await for (final entity in auditDir.list()) {
-        if (entity is Directory) {
-          final dirName = p.basename(entity.path);
-          final dirDate = DateTime.tryParse(dirName);
-
-          if (dirDate != null && dirDate.isBefore(cutoffDate)) {
-            await entity.delete(recursive: true);
-            deleted++;
-            LoggerUtil.instance.i('Deleted expired audit directory: $dirName');
-          }
-        }
-      }
-      return deleted;
-    } catch (e) {
-      LoggerUtil.instance.e('Failed to clean expired audit logs: $e');
-      return 0;
-    }
   }
 }

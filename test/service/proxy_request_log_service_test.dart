@@ -12,39 +12,6 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../test_helpers.dart';
 
-class _Repository extends Fake implements RequestLogRepository {
-  final saving = Completer<void>();
-  RequestLogEntity? inserted;
-  @override
-  Future<void> insert(RequestLogEntity log) async {
-    inserted = log;
-    await saving.future;
-  }
-}
-
-class _Audit extends Fake implements ProxyAuditService {
-  final ids = <String>[];
-  String? original;
-  String? raw;
-  @override
-  Future<void> writeAuditLog({
-    required String id,
-    required String request,
-    String? response,
-    String? originalRequest,
-    String? rawResponse,
-    ProxyAuditBodyWriter? bodyWriter,
-    Map<String, String>? requestHeaders,
-    Map<String, String>? forwardedHeaders,
-    Map<String, String>? responseHeaders,
-    Map<String, String>? forwardedResponseHeaders,
-  }) async {
-    ids.add(id);
-    original = originalRequest;
-    raw = rawResponse;
-  }
-}
-
 void main() {
   late _Repository repository;
   late _Audit audit;
@@ -110,4 +77,37 @@ void main() {
       await subscription.cancel();
     },
   );
+}
+
+class _Audit extends Fake implements ProxyAuditService {
+  final ids = <String>[];
+  String? original;
+  String? raw;
+  @override
+  Future<void> writeAuditLog({
+    required String id,
+    required String request,
+    String? response,
+    String? originalRequest,
+    String? rawResponse,
+    ProxyAuditBodyWriter? bodyWriter,
+    Map<String, String>? requestHeaders,
+    Map<String, String>? forwardedHeaders,
+    Map<String, String>? responseHeaders,
+    Map<String, String>? forwardedResponseHeaders,
+  }) async {
+    ids.add(id);
+    original = originalRequest;
+    raw = rawResponse;
+  }
+}
+
+class _Repository extends Fake implements RequestLogRepository {
+  final saving = Completer<void>();
+  RequestLogEntity? inserted;
+  @override
+  Future<void> insert(RequestLogEntity log) async {
+    inserted = log;
+    await saving.future;
+  }
 }

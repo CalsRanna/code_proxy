@@ -8,32 +8,6 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../../support/setting_view_model_factory.dart';
 
-class _Proxy extends Fake implements ProxyServerController {}
-
-class _Pricing extends Fake implements ModelPricingService {
-  @override
-  List<ModelPricingEntity> get pricingModels => const [
-    ModelPricingEntity(
-      modelId: 'gpt-5.2',
-      provider: 'openai',
-      inputPrice: 1.25,
-      outputPrice: 10,
-    ),
-    ModelPricingEntity(
-      modelId: 'claude-sonnet-4-6',
-      provider: 'anthropic',
-      inputPrice: 3,
-      outputPrice: 15,
-    ),
-    ModelPricingEntity(
-      modelId: 'glm-5-turbo',
-      provider: 'zai',
-      inputPrice: 0.5,
-      outputPrice: 1,
-    ),
-  ];
-}
-
 void main() {
   testWidgets('定价列表按 provider 分组，区域变体并入同组并按固定顺序展示', (tester) async {
     final viewModel = createSettingViewModel(
@@ -61,3 +35,29 @@ void main() {
     expect(openAiY, lessThan(glmY));
   });
 }
+
+class _Pricing extends Fake implements ModelPricingService {
+  @override
+  List<ModelPricingEntity> get pricingModels => const [
+    ModelPricingEntity(
+      modelId: 'gpt-5.2',
+      provider: 'openai',
+      inputPrice: 1.25,
+      outputPrice: 10,
+    ),
+    ModelPricingEntity(
+      modelId: 'claude-sonnet-4-6',
+      provider: 'anthropic',
+      inputPrice: 3,
+      outputPrice: 15,
+    ),
+    ModelPricingEntity(
+      modelId: 'glm-5-turbo',
+      provider: 'zai',
+      inputPrice: 0.5,
+      outputPrice: 1,
+    ),
+  ];
+}
+
+class _Proxy extends Fake implements ProxyServerController {}

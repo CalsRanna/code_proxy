@@ -54,6 +54,13 @@ class _HomePageState extends State<HomePage> {
   }
 
   @override
+  void dispose() {
+    _windowSubscription?.cancel();
+    logsViewModel.setActive(false);
+    super.dispose();
+  }
+
+  @override
   void initState() {
     super.initState();
     logsViewModel.setActive(viewModel.selectedIndex.value == 2);
@@ -62,65 +69,6 @@ class _HomePageState extends State<HomePage> {
     endpointsViewModel.initSignals();
     logsViewModel.initSignals();
     settingsViewModel.initSignals();
-  }
-
-  Future<void> _initialize() async {
-    try {
-      await viewModel.initSignals();
-    } on ModelConfigException catch (error) {
-      await _showWindowForStartupError();
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted) return;
-        showConfigErrorDialog(
-          context,
-          error.message,
-          viewModel.modelConfigPath,
-        );
-      });
-      return;
-    } catch (error) {
-      await _showWindowForStartupError();
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) showStartupErrorDialog(context, error);
-      });
-    }
-    if (!mounted) return;
-    _windowSubscription = WindowUtil.instance.stream.listen((event) {
-      if (event == WindowEvent.shown && viewModel.selectedIndex.value == 0) {
-        dashboardViewModel.initSignals();
-      }
-    });
-  }
-
-  /// 启动时窗口默认隐藏在托盘里，出现启动错误必须先显示窗口，
-  /// 否则错误对话框会画在用户看不见的窗口上。
-  Future<void> _showWindowForStartupError() async {
-    if (!mounted) return;
-    await WindowUtil.instance.show();
-  }
-
-  void _selectTab(int index) {
-    final previous = viewModel.selectedIndex.value;
-    viewModel.updateSelectedIndex(index);
-    logsViewModel.setActive(index == 2);
-    if (previous == index) return;
-    switch (index) {
-      case 0:
-        dashboardViewModel.initSignals();
-      case 1:
-        endpointsViewModel.initSignals();
-      case 2:
-        logsViewModel.initSignals();
-      case 3:
-        settingsViewModel.initSignals();
-    }
-  }
-
-  @override
-  void dispose() {
-    _windowSubscription?.cancel();
-    logsViewModel.setActive(false);
-    super.dispose();
   }
 
   Widget _buildContent() {
@@ -179,5 +127,57 @@ class _HomePageState extends State<HomePage> {
       ];
       return Stack(children: children);
     });
+  }
+
+  Future<void> _initialize() async {
+    try {
+      await viewModel.initSignals();
+    } on ModelConfigException catch (error) {
+      await _showWindowForStartupError();
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        showConfigErrorDialog(
+          context,
+          error.message,
+          viewModel.modelConfigPath,
+        );
+      });
+      return;
+    } catch (error) {
+      await _showWindowForStartupError();
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) showStartupErrorDialog(context, error);
+      });
+    }
+    if (!mounted) return;
+    _windowSubscription = WindowUtil.instance.stream.listen((event) {
+      if (event == WindowEvent.shown && viewModel.selectedIndex.value == 0) {
+        dashboardViewModel.initSignals();
+      }
+    });
+  }
+
+  void _selectTab(int index) {
+    final previous = viewModel.selectedIndex.value;
+    viewModel.updateSelectedIndex(index);
+    logsViewModel.setActive(index == 2);
+    if (previous == index) return;
+    switch (index) {
+      case 0:
+        dashboardViewModel.initSignals();
+      case 1:
+        endpointsViewModel.initSignals();
+      case 2:
+        logsViewModel.initSignals();
+      case 3:
+        settingsViewModel.initSignals();
+    }
+  }
+
+  /// 启动时窗口默认隐藏在托盘里，出现启动错误必须先显示窗口，
+  /// 否则错误对话框会画在用户看不见的窗口上。
+  Future<void> _showWindowForStartupError() async {
+    if (!mounted) return;
+    await WindowUtil.instance.show();
   }
 }

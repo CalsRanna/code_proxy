@@ -7,6 +7,12 @@ import 'package:code_proxy/util/app_restart_util.dart';
 import 'package:code_proxy/util/shared_preference_util.dart';
 
 class AppMaintenanceService {
+  final Database _database;
+
+  final EndpointRepository _endpoints;
+  final RequestLogRepository _requestLogs;
+  final SharedPreferenceUtil _preferences;
+  final Future<void> Function() _restart;
   AppMaintenanceService({
     required Database database,
     required EndpointRepository endpoints,
@@ -19,18 +25,12 @@ class AppMaintenanceService {
        _preferences = preferences,
        _restart = restart;
 
-  final Database _database;
-  final EndpointRepository _endpoints;
-  final RequestLogRepository _requestLogs;
-  final SharedPreferenceUtil _preferences;
-  final Future<void> Function() _restart;
-
-  Future<int> databaseSize() async => (await File(_database.path).stat()).size;
-
   Future<void> clearDatabase() async {
     await _endpoints.clearAll();
     await _requestLogs.clearAll();
   }
+
+  Future<int> databaseSize() async => (await File(_database.path).stat()).size;
 
   void exitAfterDatabaseClear() => exit(0);
 

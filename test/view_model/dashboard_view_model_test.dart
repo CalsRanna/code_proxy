@@ -8,41 +8,6 @@ import 'package:code_proxy/view_model/dashboard_view_model.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:signals/signals.dart';
 
-class _Database extends Fake implements Database {
-  @override
-  String get path => 'unused';
-}
-
-class _Pricing extends Fake implements ModelPricingService {
-  @override
-  final modelCount = signal(1);
-  Completer<void>? pending;
-  @override
-  Future<void> load() async => await pending?.future;
-}
-
-class _Loader extends DashboardStatsLoader {
-  final pending = <Completer<DashboardStatsResult>>[];
-  @override
-  Future<DashboardStatsResult> load(String path, {DateTime? now}) {
-    final result = Completer<DashboardStatsResult>();
-    pending.add(result);
-    return result.future;
-  }
-}
-
-DashboardStatsResult _stats(int messages) => DashboardStatsResult(
-  overview: DashboardOverviewStats(
-    messages: messages,
-    totalTokens: messages,
-    activeDays: 1,
-  ),
-  dailyRequests: {},
-  heatmapRequests: {},
-  recentModelTokens: [],
-  allModelTokens: [],
-);
-
 void main() {
   late _Loader loader;
   late _Pricing pricing;
@@ -103,4 +68,39 @@ void main() {
     await retry;
     expect(vm.overviewStats.value.messages, 3);
   });
+}
+
+DashboardStatsResult _stats(int messages) => DashboardStatsResult(
+  overview: DashboardOverviewStats(
+    messages: messages,
+    totalTokens: messages,
+    activeDays: 1,
+  ),
+  dailyRequests: {},
+  heatmapRequests: {},
+  recentModelTokens: [],
+  allModelTokens: [],
+);
+
+class _Database extends Fake implements Database {
+  @override
+  String get path => 'unused';
+}
+
+class _Loader extends DashboardStatsLoader {
+  final pending = <Completer<DashboardStatsResult>>[];
+  @override
+  Future<DashboardStatsResult> load(String path, {DateTime? now}) {
+    final result = Completer<DashboardStatsResult>();
+    pending.add(result);
+    return result.future;
+  }
+}
+
+class _Pricing extends Fake implements ModelPricingService {
+  @override
+  final modelCount = signal(1);
+  Completer<void>? pending;
+  @override
+  Future<void> load() async => await pending?.future;
 }

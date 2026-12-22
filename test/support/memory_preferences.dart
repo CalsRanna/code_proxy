@@ -17,97 +17,103 @@ class MemoryPreferences extends Fake implements SharedPreferenceUtil {
   bool aiCommitAttribution = true;
   bool autoModeServerChecks = true;
   @override
-  Future<int> getPort() async => port;
-  @override
-  Future<void> setPort(int value) async {
-    port = value;
-  }
-
+  Future<bool> getAiCommitAttribution() async => aiCommitAttribution;
   @override
   Future<int> getApiTimeout() async => timeout;
-  @override
-  Future<void> setApiTimeout(int value) async {
-    timeout = value;
-  }
-
-  @override
-  Future<int> getCircuitBreakerFailureThreshold() async => threshold;
-  @override
-  Future<void> setCircuitBreakerFailureThreshold(int value) async {
-    threshold = value;
-  }
-
-  @override
-  Future<int> getCircuitBreakerRecoveryTimeout() async => recoveryMs;
-  @override
-  Future<void> setCircuitBreakerRecoveryTimeout(int value) async {
-    recoveryMs = value;
-  }
 
   @override
   Future<int> getAuditRetainDays() async => auditDays;
   @override
-  Future<void> setAuditRetainDays(int value) async {
-    auditDays = value;
-  }
-
-  @override
-  Future<String> getOrCreateProxyAuthToken() async => 'local-test-token';
-
-  @override
-  Future<bool> getProxyClientEnabled(ProxyClientId client) async =>
-      clientEnabled[client] ?? true;
-  @override
-  Future<void> setProxyClientEnabled(ProxyClientId client, bool value) async {
-    clientEnabled[client] = value;
-  }
+  Future<bool> getAutoModeServerChecks() async => autoModeServerChecks;
 
   @override
   Future<bool> getBackgroundDataCollection() async => backgroundDataCollection;
   @override
-  Future<void> setBackgroundDataCollection(bool value) async {
-    backgroundDataCollection = value;
-  }
+  Future<int> getCircuitBreakerFailureThreshold() async => threshold;
 
+  @override
+  Future<int> getCircuitBreakerRecoveryTimeout() async => recoveryMs;
   @override
   Future<bool> getClientAttribution() async => clientAttribution;
-  @override
-  Future<void> setClientAttribution(bool value) async {
-    clientAttribution = value;
-  }
-
-  @override
-  Future<bool> getExperimentalApiFeatures() async => experimentalApiFeatures;
-  @override
-  Future<void> setExperimentalApiFeatures(bool value) async {
-    experimentalApiFeatures = value;
-  }
-
-  @override
-  Future<bool> getEnableAgentTeams() async => enableAgentTeams;
-  @override
-  Future<void> setEnableAgentTeams(bool value) async {
-    enableAgentTeams = value;
-  }
 
   @override
   Future<bool?> getDeepLinkRegistration() async => deepLinkRegistration;
   @override
-  Future<void> setDeepLinkRegistration(bool value) async {
-    deepLinkRegistration = value;
-  }
+  Future<bool> getEnableAgentTeams() async => enableAgentTeams;
 
   @override
-  Future<bool> getAiCommitAttribution() async => aiCommitAttribution;
+  Future<bool> getExperimentalApiFeatures() async => experimentalApiFeatures;
+
+  @override
+  Future<String> getOrCreateProxyAuthToken() async => 'local-test-token';
+  @override
+  Future<int> getPort() async => port;
+
+  @override
+  Future<bool> getProxyClientEnabled(ProxyClientId client) async =>
+      clientEnabled[client] ?? true;
   @override
   Future<void> setAiCommitAttribution(bool value) async {
     aiCommitAttribution = value;
   }
 
   @override
-  Future<bool> getAutoModeServerChecks() async => autoModeServerChecks;
+  Future<void> setApiTimeout(int value) async {
+    timeout = value;
+  }
+
+  @override
+  Future<void> setAuditRetainDays(int value) async {
+    auditDays = value;
+  }
+
   @override
   Future<void> setAutoModeServerChecks(bool value) async {
     autoModeServerChecks = value;
+  }
+
+  @override
+  Future<void> setBackgroundDataCollection(bool value) async {
+    backgroundDataCollection = value;
+  }
+
+  @override
+  Future<void> setCircuitBreakerFailureThreshold(int value) async {
+    threshold = value;
+  }
+
+  @override
+  Future<void> setCircuitBreakerRecoveryTimeout(int value) async {
+    recoveryMs = value;
+  }
+
+  @override
+  Future<void> setClientAttribution(bool value) async {
+    clientAttribution = value;
+  }
+
+  @override
+  Future<void> setDeepLinkRegistration(bool value) async {
+    deepLinkRegistration = value;
+  }
+
+  @override
+  Future<void> setEnableAgentTeams(bool value) async {
+    enableAgentTeams = value;
+  }
+
+  @override
+  Future<void> setExperimentalApiFeatures(bool value) async {
+    experimentalApiFeatures = value;
+  }
+
+  @override
+  Future<void> setPort(int value) async {
+    port = value;
+  }
+
+  @override
+  Future<void> setProxyClientEnabled(ProxyClientId client, bool value) async {
+    clientEnabled[client] = value;
   }
 }

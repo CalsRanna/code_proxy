@@ -11,67 +11,6 @@ import 'package:flutter_test/flutter_test.dart';
 import '../support/memory_preferences.dart';
 import '../support/setting_view_model_factory.dart';
 
-class _Proxy extends Fake implements ProxyServerController {
-  int restarts = 0;
-  int athenaSyncs = 0;
-  String? athenaError;
-  int piSyncs = 0;
-  String? piError;
-  int raycastSyncs = 0;
-  String? raycastError;
-  final clientSyncs = <ProxyClientId>[];
-  String? clientSyncError;
-  bool fail = false;
-  @override
-  Future<String?> syncClient(ProxyClientId client) async {
-    clientSyncs.add(client);
-    return clientSyncError;
-  }
-
-  @override
-  Future<String?> syncAthenaSettings() async {
-    athenaSyncs++;
-    return athenaError;
-  }
-
-  @override
-  Future<String?> syncPiSettings() async {
-    piSyncs++;
-    return piError;
-  }
-
-  @override
-  Future<String?> syncRaycastAgentSettings() async {
-    raycastSyncs++;
-    return raycastError;
-  }
-
-  @override
-  Future<void> restartProxyServer() async {
-    restarts++;
-    if (fail) throw StateError('bind failed');
-  }
-}
-
-class _Audit extends Fake implements ProxyAuditService {
-  int cleans = 0;
-  int deleted = 0;
-  @override
-  Future<int> cleanExpiredLogs() async {
-    cleans++;
-    return deleted;
-  }
-}
-
-class _ModelConfig extends Fake implements DefaultModelConfigService {
-  DefaultModelConfig? saved;
-  @override
-  Future<void> save(DefaultModelConfig config) async {
-    config.validateForSave();
-    saved = config;
-  }
-}
-
 void main() {
   late MemoryPreferences preferences;
   late _Proxy proxy;
@@ -248,9 +187,14 @@ void main() {
   });
 }
 
-class _FailingAudit extends Fake implements ProxyAuditService {
+class _Audit extends Fake implements ProxyAuditService {
+  int cleans = 0;
+  int deleted = 0;
   @override
-  Future<int> cleanExpiredLogs() async => throw StateError('disk busy');
+  Future<int> cleanExpiredLogs() async {
+    cleans++;
+    return deleted;
+  }
 }
 
 class _CountingCodeSettings extends Fake implements ClaudeCodeSettingService {
@@ -276,5 +220,61 @@ class _CountingDesktopSettings extends Fake
     bool? autoModeServerChecks,
   }) async {
     updates++;
+  }
+}
+
+class _FailingAudit extends Fake implements ProxyAuditService {
+  @override
+  Future<int> cleanExpiredLogs() async => throw StateError('disk busy');
+}
+
+class _ModelConfig extends Fake implements DefaultModelConfigService {
+  DefaultModelConfig? saved;
+  @override
+  Future<void> save(DefaultModelConfig config) async {
+    config.validateForSave();
+    saved = config;
+  }
+}
+
+class _Proxy extends Fake implements ProxyServerController {
+  int restarts = 0;
+  int athenaSyncs = 0;
+  String? athenaError;
+  int piSyncs = 0;
+  String? piError;
+  int raycastSyncs = 0;
+  String? raycastError;
+  final clientSyncs = <ProxyClientId>[];
+  String? clientSyncError;
+  bool fail = false;
+  @override
+  Future<void> restartProxyServer() async {
+    restarts++;
+    if (fail) throw StateError('bind failed');
+  }
+
+  @override
+  Future<String?> syncAthenaSettings() async {
+    athenaSyncs++;
+    return athenaError;
+  }
+
+  @override
+  Future<String?> syncClient(ProxyClientId client) async {
+    clientSyncs.add(client);
+    return clientSyncError;
+  }
+
+  @override
+  Future<String?> syncPiSettings() async {
+    piSyncs++;
+    return piError;
+  }
+
+  @override
+  Future<String?> syncRaycastAgentSettings() async {
+    raycastSyncs++;
+    return raycastError;
   }
 }

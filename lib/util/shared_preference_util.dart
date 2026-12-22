@@ -7,8 +7,17 @@ import 'package:shared_preferences/shared_preferences.dart';
 class SharedPreferenceUtil {
   static final instance = SharedPreferenceUtil._();
 
-  final _preferences = SharedPreferences.getInstance();
+  // 废弃的旧 key（用于迁移）
+  static const _deprecatedKeys = <String>{
+    'attribution_header',
+    'disable_experimental_betas',
+    'disable_nonessential_traffic',
+    'disable_attribution',
+  };
 
+  static const _prefVersionKey = 'pref_version';
+  static const _currentPrefVersion = 3;
+  final _preferences = SharedPreferences.getInstance();
   final String _keyWindowHeight = 'window_height';
   final String _keyWindowWidth = 'window_width';
   final String _keyPort = 'port';
@@ -22,34 +31,130 @@ class SharedPreferenceUtil {
   final String _keyNotificationEnabled = 'notification_enabled';
   final String _keyEnableAgentTeams = 'enable_agent_teams';
   final String _keyDeepLinkRegistration = 'deep_link_registration';
+
   final String _keyAutoModeServerChecks = 'auto_mode_server_checks';
+
   final String _keyProxyAuthToken = 'proxy_auth_token';
   final String _keyClientEnabledPrefix = 'client_enabled_';
-
   Future<String>? _proxyAuthTokenInitialization;
-
   // 1.0 版本重命名的 key（从否定语义翻转为正向语义）
   final String _keyClientAttribution = 'client_attribution';
+
   final String _keyExperimentalApiFeatures = 'experimental_api_features';
+
   final String _keyBackgroundDataCollection = 'background_data_collection';
   final String _keyAiCommitAttribution = 'ai_commit_attribution';
-
-  // 废弃的旧 key（用于迁移）
-  static const _deprecatedKeys = <String>{
-    'attribution_header',
-    'disable_experimental_betas',
-    'disable_nonessential_traffic',
-    'disable_attribution',
-  };
-
-  static const _prefVersionKey = 'pref_version';
-  static const _currentPrefVersion = 3;
 
   SharedPreferenceUtil._();
 
   Future<void> clearAll() async {
     final preferences = await _preferences;
     await preferences.clear();
+  }
+
+  // AI 提交署名（ON = 自动添加 Claude Code 署名）
+  Future<bool> getAiCommitAttribution() async {
+    return (await _preferences).getBool(_keyAiCommitAttribution) ?? true;
+  }
+
+  Future<int> getApiTimeout() async {
+    return (await _preferences).getInt(_keyApiTimeout) ?? 10 * 60 * 1000;
+  }
+
+  Future<int> getAuditRetainDays() async {
+    return (await _preferences).getInt(_keyAuditRetainDays) ?? 14;
+  }
+
+  /// Auto mode 服务端检查（ON = 由上游供应商裁决 Auto mode 的动作）。
+  ///
+  /// 默认值与 Anthropic 官方一致：`inferenceGatewayAutoModeServerChecks`
+  /// 在文档中的默认值是开启（"On unless you set it to `false`"）。
+  ///
+  /// 仅对 `anthropic` 格式端点有意义：OpenAI 格式端点的转换会丢弃
+  /// `safeguards` 与 `safeguard_results`，开启后只能退回内置检查并弹卡片。
+  Future<bool> getAutoModeServerChecks() async {
+    return (await _preferences).getBool(_keyAutoModeServerChecks) ?? true;
+  }
+
+  // 后台数据收集（ON = 允许自动更新/遥测等）
+  Future<bool> getBackgroundDataCollection() async {
+    return (await _preferences).getBool(_keyBackgroundDataCollection) ?? false;
+  }
+
+  Future<int> getCircuitBreakerFailureThreshold() async {
+    return (await _preferences).getInt(_keyCircuitBreakerFailureThreshold) ?? 5;
+  }
+
+  Future<int> getCircuitBreakerRecoveryTimeout() async {
+    return (await _preferences).getInt(_keyCircuitBreakerRecoveryTimeout) ??
+        60000;
+  }
+
+  // 客户端归属标识（ON = 附带客户端版本信息）
+  Future<bool> getClientAttribution() async {
+    return (await _preferences).getBool(_keyClientAttribution) ?? true;
+  }
+
+  /// null 表示用户尚未操作开关，沿用 Claude Code 的现有配置。
+  Future<bool?> getDeepLinkRegistration() async {
+    return (await _preferences).getBool(_keyDeepLinkRegistration);
+  }
+
+  Future<bool> getEnableAgentTeams() async {
+    return (await _preferences).getBool(_keyEnableAgentTeams) ?? false;
+  }
+
+  // 实验性 API 特性（ON = 附带 beta 头及实验字段）
+  Future<bool> getExperimentalApiFeatures() async {
+    return (await _preferences).getBool(_keyExperimentalApiFeatures) ?? false;
+  }
+
+  Future<bool> getLaunchAtStartup() async {
+    return (await _preferences).getBool(_keyLaunchAtStartup) ?? false;
+  }
+
+  Future<bool> getNotificationEnabled() async {
+    return (await _preferences).getBool(_keyNotificationEnabled) ?? true;
+  }
+
+  /// 返回代理客户端使用的本地认证令牌，不存在时使用安全随机数创建。
+  ///
+  /// 令牌持久化后由 Claude Code、Claude Desktop 与本地代理共同使用，
+  /// 避免每次改写设置都生成新令牌并让正在运行的代理立即失配。
+  Future<String> getOrCreateProxyAuthToken() async {
+    final pending = _proxyAuthTokenInitialization;
+    if (pending != null) return pending;
+
+    final initialization = _loadOrCreateProxyAuthToken();
+    _proxyAuthTokenInitialization = initialization;
+    try {
+      return await initialization;
+    } finally {
+      if (identical(_proxyAuthTokenInitialization, initialization)) {
+        _proxyAuthTokenInitialization = null;
+      }
+    }
+  }
+
+  /// 返回代理服务器上次成功绑定的端口，未绑定过时返回默认值 9000。
+  Future<int> getPort() async {
+    return (await _preferences).getInt(_keyPort) ?? 9000;
+  }
+
+  /// 客户端集成是否启用；升级后默认全部启用，保持原有的自动写入行为。
+  Future<bool> getProxyClientEnabled(ProxyClientId client) async {
+    return (await _preferences).getBool(
+          '$_keyClientEnabledPrefix${client.name}',
+        ) ??
+        true;
+  }
+
+  Future<double> getWindowHeight() async {
+    return (await _preferences).getDouble(_keyWindowHeight) ?? 720.0;
+  }
+
+  Future<double> getWindowWidth() async {
+    return (await _preferences).getDouble(_keyWindowWidth) ?? 1080.0;
   }
 
   Future<void> migrateIfNeeded() async {
@@ -91,45 +196,74 @@ class SharedPreferenceUtil {
     await prefs.setInt(_prefVersionKey, _currentPrefVersion);
   }
 
-  Future<int> getApiTimeout() async {
-    return (await _preferences).getInt(_keyApiTimeout) ?? 10 * 60 * 1000;
+  Future<void> setAiCommitAttribution(bool value) async {
+    await (await _preferences).setBool(_keyAiCommitAttribution, value);
   }
 
-  Future<int> getAuditRetainDays() async {
-    return (await _preferences).getInt(_keyAuditRetainDays) ?? 14;
+  Future<void> setApiTimeout(int timeout) async {
+    await (await _preferences).setInt(_keyApiTimeout, timeout);
   }
 
-  Future<int> getCircuitBreakerFailureThreshold() async {
-    return (await _preferences).getInt(_keyCircuitBreakerFailureThreshold) ?? 5;
+  Future<void> setAuditRetainDays(int days) async {
+    await (await _preferences).setInt(_keyAuditRetainDays, days);
   }
 
-  Future<int> getCircuitBreakerRecoveryTimeout() async {
-    return (await _preferences).getInt(_keyCircuitBreakerRecoveryTimeout) ??
-        60000;
+  Future<void> setAutoModeServerChecks(bool value) async {
+    await (await _preferences).setBool(_keyAutoModeServerChecks, value);
   }
 
-  /// 返回代理服务器上次成功绑定的端口，未绑定过时返回默认值 9000。
-  Future<int> getPort() async {
-    return (await _preferences).getInt(_keyPort) ?? 9000;
+  Future<void> setBackgroundDataCollection(bool value) async {
+    await (await _preferences).setBool(_keyBackgroundDataCollection, value);
   }
 
-  /// 返回代理客户端使用的本地认证令牌，不存在时使用安全随机数创建。
-  ///
-  /// 令牌持久化后由 Claude Code、Claude Desktop 与本地代理共同使用，
-  /// 避免每次改写设置都生成新令牌并让正在运行的代理立即失配。
-  Future<String> getOrCreateProxyAuthToken() async {
-    final pending = _proxyAuthTokenInitialization;
-    if (pending != null) return pending;
+  Future<void> setCircuitBreakerFailureThreshold(int threshold) async {
+    await (await _preferences).setInt(
+      _keyCircuitBreakerFailureThreshold,
+      threshold,
+    );
+  }
 
-    final initialization = _loadOrCreateProxyAuthToken();
-    _proxyAuthTokenInitialization = initialization;
-    try {
-      return await initialization;
-    } finally {
-      if (identical(_proxyAuthTokenInitialization, initialization)) {
-        _proxyAuthTokenInitialization = null;
-      }
-    }
+  Future<void> setCircuitBreakerRecoveryTimeout(int timeoutMs) async {
+    await (await _preferences).setInt(
+      _keyCircuitBreakerRecoveryTimeout,
+      timeoutMs,
+    );
+  }
+
+  Future<void> setClientAttribution(bool value) async {
+    await (await _preferences).setBool(_keyClientAttribution, value);
+  }
+
+  Future<void> setDeepLinkRegistration(bool value) async {
+    await (await _preferences).setBool(_keyDeepLinkRegistration, value);
+  }
+
+  Future<void> setEnableAgentTeams(bool value) async {
+    await (await _preferences).setBool(_keyEnableAgentTeams, value);
+  }
+
+  Future<void> setExperimentalApiFeatures(bool value) async {
+    await (await _preferences).setBool(_keyExperimentalApiFeatures, value);
+  }
+
+  Future<void> setLaunchAtStartup(bool value) async {
+    await (await _preferences).setBool(_keyLaunchAtStartup, value);
+  }
+
+  Future<void> setNotificationEnabled(bool value) async {
+    await (await _preferences).setBool(_keyNotificationEnabled, value);
+  }
+
+  /// 记录代理服务器实际绑定的端口（启动成功后调用）。
+  Future<void> setPort(int port) async {
+    await (await _preferences).setInt(_keyPort, port);
+  }
+
+  Future<void> setProxyClientEnabled(ProxyClientId client, bool value) async {
+    await (await _preferences).setBool(
+      '$_keyClientEnabledPrefix${client.name}',
+      value,
+    );
   }
 
   Future<String> _loadOrCreateProxyAuthToken() async {
@@ -150,139 +284,5 @@ class SharedPreferenceUtil {
       throw StateError('Failed to persist proxy authentication token');
     }
     return token;
-  }
-
-  /// 客户端集成是否启用；升级后默认全部启用，保持原有的自动写入行为。
-  Future<bool> getProxyClientEnabled(ProxyClientId client) async {
-    return (await _preferences).getBool(
-          '$_keyClientEnabledPrefix${client.name}',
-        ) ??
-        true;
-  }
-
-  Future<void> setProxyClientEnabled(ProxyClientId client, bool value) async {
-    await (await _preferences).setBool(
-      '$_keyClientEnabledPrefix${client.name}',
-      value,
-    );
-  }
-
-  Future<double> getWindowHeight() async {
-    return (await _preferences).getDouble(_keyWindowHeight) ?? 720.0;
-  }
-
-  Future<double> getWindowWidth() async {
-    return (await _preferences).getDouble(_keyWindowWidth) ?? 1080.0;
-  }
-
-  Future<void> setApiTimeout(int timeout) async {
-    await (await _preferences).setInt(_keyApiTimeout, timeout);
-  }
-
-  Future<void> setAuditRetainDays(int days) async {
-    await (await _preferences).setInt(_keyAuditRetainDays, days);
-  }
-
-  Future<void> setCircuitBreakerFailureThreshold(int threshold) async {
-    await (await _preferences).setInt(
-      _keyCircuitBreakerFailureThreshold,
-      threshold,
-    );
-  }
-
-  Future<void> setCircuitBreakerRecoveryTimeout(int timeoutMs) async {
-    await (await _preferences).setInt(
-      _keyCircuitBreakerRecoveryTimeout,
-      timeoutMs,
-    );
-  }
-
-  /// 记录代理服务器实际绑定的端口（启动成功后调用）。
-  Future<void> setPort(int port) async {
-    await (await _preferences).setInt(_keyPort, port);
-  }
-
-  Future<bool> getLaunchAtStartup() async {
-    return (await _preferences).getBool(_keyLaunchAtStartup) ?? false;
-  }
-
-  Future<void> setLaunchAtStartup(bool value) async {
-    await (await _preferences).setBool(_keyLaunchAtStartup, value);
-  }
-
-  Future<bool> getNotificationEnabled() async {
-    return (await _preferences).getBool(_keyNotificationEnabled) ?? true;
-  }
-
-  Future<void> setNotificationEnabled(bool value) async {
-    await (await _preferences).setBool(_keyNotificationEnabled, value);
-  }
-
-  Future<bool> getEnableAgentTeams() async {
-    return (await _preferences).getBool(_keyEnableAgentTeams) ?? false;
-  }
-
-  Future<void> setEnableAgentTeams(bool value) async {
-    await (await _preferences).setBool(_keyEnableAgentTeams, value);
-  }
-
-  /// null 表示用户尚未操作开关，沿用 Claude Code 的现有配置。
-  Future<bool?> getDeepLinkRegistration() async {
-    return (await _preferences).getBool(_keyDeepLinkRegistration);
-  }
-
-  Future<void> setDeepLinkRegistration(bool value) async {
-    await (await _preferences).setBool(_keyDeepLinkRegistration, value);
-  }
-
-  /// Auto mode 服务端检查（ON = 由上游供应商裁决 Auto mode 的动作）。
-  ///
-  /// 默认值与 Anthropic 官方一致：`inferenceGatewayAutoModeServerChecks`
-  /// 在文档中的默认值是开启（"On unless you set it to `false`"）。
-  ///
-  /// 仅对 `anthropic` 格式端点有意义：OpenAI 格式端点的转换会丢弃
-  /// `safeguards` 与 `safeguard_results`，开启后只能退回内置检查并弹卡片。
-  Future<bool> getAutoModeServerChecks() async {
-    return (await _preferences).getBool(_keyAutoModeServerChecks) ?? true;
-  }
-
-  Future<void> setAutoModeServerChecks(bool value) async {
-    await (await _preferences).setBool(_keyAutoModeServerChecks, value);
-  }
-
-  // 客户端归属标识（ON = 附带客户端版本信息）
-  Future<bool> getClientAttribution() async {
-    return (await _preferences).getBool(_keyClientAttribution) ?? true;
-  }
-
-  Future<void> setClientAttribution(bool value) async {
-    await (await _preferences).setBool(_keyClientAttribution, value);
-  }
-
-  // 实验性 API 特性（ON = 附带 beta 头及实验字段）
-  Future<bool> getExperimentalApiFeatures() async {
-    return (await _preferences).getBool(_keyExperimentalApiFeatures) ?? false;
-  }
-
-  Future<void> setExperimentalApiFeatures(bool value) async {
-    await (await _preferences).setBool(_keyExperimentalApiFeatures, value);
-  }
-
-  // 后台数据收集（ON = 允许自动更新/遥测等）
-  Future<bool> getBackgroundDataCollection() async {
-    return (await _preferences).getBool(_keyBackgroundDataCollection) ?? false;
-  }
-
-  Future<void> setBackgroundDataCollection(bool value) async {
-    await (await _preferences).setBool(_keyBackgroundDataCollection, value);
-  }
-
-  // AI 提交署名（ON = 自动添加 Claude Code 署名）
-  Future<bool> getAiCommitAttribution() async {
-    return (await _preferences).getBool(_keyAiCommitAttribution) ?? true;
-  }
-
-  Future<void> setAiCommitAttribution(bool value) async {
-    await (await _preferences).setBool(_keyAiCommitAttribution, value);
   }
 }

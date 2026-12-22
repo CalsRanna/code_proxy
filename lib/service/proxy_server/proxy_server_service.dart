@@ -73,15 +73,25 @@ class ProxyServerService {
     _localResponder = ProxyServerLocalResponder(_router);
   }
 
+  int? get boundPort => _server?.port;
+
   set endpoints(List<EndpointEntity> endpoints) {
     _router.setEndpoints(endpoints);
   }
 
-  void _cancelActiveRequests(String reason) {
-    for (final cancellation in _activeRequests.toList()) {
-      cancellation.cancel(ProxyServerRequestCancelled(reason));
-    }
-    _activeRequests.clear();
+  /// 获取当前仍处于断路中的端点 ID
+  Set<String> getOpenCircuitBreakerEndpointIds(Iterable<String> endpointIds) {
+    return _circuitBreakerRegistry.getOpenEndpointIds(endpointIds);
+  }
+
+  /// 移除端点的断路器实例（用于端点被删除时清理内存）
+  void removeCircuitBreaker(String endpointId) {
+    _circuitBreakerRegistry.removeBreaker(endpointId);
+  }
+
+  /// 重置指定端点的断路器
+  void resetCircuitBreaker(String endpointId) {
+    _circuitBreakerRegistry.reset(endpointId);
   }
 
   Future<void> start() async {
@@ -133,73 +143,11 @@ class ProxyServerService {
     }
   }
 
-  /// 重置指定端点的断路器
-  void resetCircuitBreaker(String endpointId) {
-    _circuitBreakerRegistry.reset(endpointId);
-  }
-
-  /// 移除端点的断路器实例（用于端点被删除时清理内存）
-  void removeCircuitBreaker(String endpointId) {
-    _circuitBreakerRegistry.removeBreaker(endpointId);
-  }
-
-  int? get boundPort => _server?.port;
-
-  /// 获取当前仍处于断路中的端点 ID
-  Set<String> getOpenCircuitBreakerEndpointIds(Iterable<String> endpointIds) {
-    return _circuitBreakerRegistry.getOpenEndpointIds(endpointIds);
-  }
-
-  /// 代理处理器 - 协调路由、请求处理和响应处理
-  Future<shelf.Response> _proxyHandler(shelf.Request request) async {
-    // HEAD 仅返回本地存活状态，不读取正文、也不会访问上游，因此可供
-    // 操作系统或桌面客户端在尚未装载凭据时探活。
-    if (request.method == 'HEAD') {
-      final localResponse = _localResponder.tryRespond(
-        request,
-        ProxyServerRequestBody.empty(),
-      );
-      if (localResponse != null) return localResponse;
+  void _cancelActiveRequests(String reason) {
+    for (final cancellation in _activeRequests.toList()) {
+      cancellation.cancel(ProxyServerRequestCancelled(reason));
     }
-
-    // 在读取完整请求体和接触上游密钥前验证本地代理令牌。
-    if (!_isAuthorized(request)) return _unauthorizedResponse();
-
-    final cancellation = ProxyServerRequestCancellation();
-    _activeRequests.add(cancellation);
-    final untrack = _clientConnections!.track(
-      request.context['shelf.io.connection_info'] as HttpConnectionInfo,
-      cancellation,
-    );
-    void completed() {
-      untrack();
-      _activeRequests.remove(cancellation);
-    }
-
-    try {
-      final response = await _handleAuthorizedRequest(request, cancellation);
-      cancellation.throwIfCancelled();
-      return response.change(
-        body: cancellation.bindStream(
-          response.read(),
-          cancelWithError: false,
-          onDone: completed,
-        ),
-      );
-    } on ProxyServerRequestCancelled catch (error) {
-      completed();
-      return shelf.Response(
-        HttpStatus.serviceUnavailable,
-        headers: {'content-type': 'application/json; charset=utf-8'},
-        body: jsonEncode({
-          'type': 'error',
-          'error': {'type': 'api_error', 'message': error.reason},
-        }),
-      );
-    } catch (_) {
-      completed();
-      rethrow;
-    }
+    _activeRequests.clear();
   }
 
   Future<shelf.Response> _handleAuthorizedRequest(
@@ -383,6 +331,58 @@ class ProxyServerService {
     ).firstMatch(authorization);
     final bearer = match?.group(1);
     return bearer != null && _constantTimeEquals(bearer, _authToken);
+  }
+
+  /// 代理处理器 - 协调路由、请求处理和响应处理
+  Future<shelf.Response> _proxyHandler(shelf.Request request) async {
+    // HEAD 仅返回本地存活状态，不读取正文、也不会访问上游，因此可供
+    // 操作系统或桌面客户端在尚未装载凭据时探活。
+    if (request.method == 'HEAD') {
+      final localResponse = _localResponder.tryRespond(
+        request,
+        ProxyServerRequestBody.empty(),
+      );
+      if (localResponse != null) return localResponse;
+    }
+
+    // 在读取完整请求体和接触上游密钥前验证本地代理令牌。
+    if (!_isAuthorized(request)) return _unauthorizedResponse();
+
+    final cancellation = ProxyServerRequestCancellation();
+    _activeRequests.add(cancellation);
+    final untrack = _clientConnections!.track(
+      request.context['shelf.io.connection_info'] as HttpConnectionInfo,
+      cancellation,
+    );
+    void completed() {
+      untrack();
+      _activeRequests.remove(cancellation);
+    }
+
+    try {
+      final response = await _handleAuthorizedRequest(request, cancellation);
+      cancellation.throwIfCancelled();
+      return response.change(
+        body: cancellation.bindStream(
+          response.read(),
+          cancelWithError: false,
+          onDone: completed,
+        ),
+      );
+    } on ProxyServerRequestCancelled catch (error) {
+      completed();
+      return shelf.Response(
+        HttpStatus.serviceUnavailable,
+        headers: {'content-type': 'application/json; charset=utf-8'},
+        body: jsonEncode({
+          'type': 'error',
+          'error': {'type': 'api_error', 'message': error.reason},
+        }),
+      );
+    } catch (_) {
+      completed();
+      rethrow;
+    }
   }
 
   static bool _constantTimeEquals(String left, String right) {

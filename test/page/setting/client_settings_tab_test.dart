@@ -9,28 +9,6 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 import '../../support/memory_preferences.dart';
 import '../../support/setting_view_model_factory.dart';
 
-class _Proxy extends Fake implements ProxyServerController {
-  final clientSyncs = <ProxyClientId>[];
-  String? error;
-  @override
-  Future<String?> syncClient(ProxyClientId client) async {
-    clientSyncs.add(client);
-    return error;
-  }
-}
-
-class _CodeSettings extends Fake implements ClaudeCodeSettingService {
-  @override
-  Future<bool> readDeepLinkRegistration() async => false;
-
-  @override
-  Future<void> updateProxySetting({
-    String? authToken,
-    int? port,
-    bool? backgroundDataCollection,
-  }) async {}
-}
-
 void main() {
   testWidgets('接入信息默认脱敏，可显隐 Key', (tester) async {
     tester.view.physicalSize = const Size(1280, 1000);
@@ -202,4 +180,26 @@ void main() {
     expect(find.text('Claude Desktop 配置同步失败'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+}
+
+class _CodeSettings extends Fake implements ClaudeCodeSettingService {
+  @override
+  Future<bool> readDeepLinkRegistration() async => false;
+
+  @override
+  Future<void> updateProxySetting({
+    String? authToken,
+    int? port,
+    bool? backgroundDataCollection,
+  }) async {}
+}
+
+class _Proxy extends Fake implements ProxyServerController {
+  final clientSyncs = <ProxyClientId>[];
+  String? error;
+  @override
+  Future<String?> syncClient(ProxyClientId client) async {
+    clientSyncs.add(client);
+    return error;
+  }
 }

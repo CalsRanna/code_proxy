@@ -45,22 +45,6 @@ class _DashboardPageState extends State<DashboardPage> {
     );
   }
 
-  Widget _buildChartsRow() {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      spacing: ShadcnSpacing.spacing16,
-      children: [
-        Expanded(child: _buildLineChart()),
-        Expanded(child: _buildBarChart()),
-      ],
-    );
-  }
-
-  Widget _buildPageHeader() {
-    return const PageHeader(title: 'CODE PROXY', subtitle: '代理状态与成本总览');
-  }
-
   Widget _buildBarChart() {
     return Watch((_) {
       final modelDateTokenStats = viewModel.modelDateTokenUsage.value;
@@ -88,20 +72,16 @@ class _DashboardPageState extends State<DashboardPage> {
     });
   }
 
-  Widget _buildRequestHeatmap() {
-    return Watch((_) {
-      final dailyRequests = viewModel.dailyHeatmapRequests.value;
-      return DashboardRequestHeatmap(dailyRequests);
-    });
-  }
-
-  Widget _buildOverviewCards() {
-    return Watch((_) {
-      return DashboardOverviewCards(
-        stats: viewModel.overviewStats.value,
-        totalCost: viewModel.totalCost.value,
-      );
-    });
+  Widget _buildChartsRow() {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      spacing: ShadcnSpacing.spacing16,
+      children: [
+        Expanded(child: _buildLineChart()),
+        Expanded(child: _buildBarChart()),
+      ],
+    );
   }
 
   Widget _buildLineChart() {
@@ -130,6 +110,26 @@ class _DashboardPageState extends State<DashboardPage> {
         child: column,
       );
       return ShadCard(padding: EdgeInsets.zero, child: padding);
+    });
+  }
+
+  Widget _buildOverviewCards() {
+    return Watch((_) {
+      return DashboardOverviewCards(
+        stats: viewModel.overviewStats.value,
+        totalCost: viewModel.totalCost.value,
+      );
+    });
+  }
+
+  Widget _buildPageHeader() {
+    return const PageHeader(title: 'CODE PROXY', subtitle: '代理状态与成本总览');
+  }
+
+  Widget _buildRequestHeatmap() {
+    return Watch((_) {
+      final dailyRequests = viewModel.dailyHeatmapRequests.value;
+      return DashboardRequestHeatmap(dailyRequests);
     });
   }
 }

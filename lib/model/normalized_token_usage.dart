@@ -3,9 +3,16 @@
 /// [inputTokens] contains only uncached input. Cache creation and cache reads
 /// live in their own fields, so total input is always the sum of all three.
 class NormalizedTokenUsage {
+  static const zero = NormalizedTokenUsage(
+    inputTokens: 0,
+    outputTokens: 0,
+    cacheCreationInputTokens: 0,
+    cacheReadInputTokens: 0,
+  );
   final int inputTokens;
   final int outputTokens;
   final int cacheCreationInputTokens;
+
   final int cacheReadInputTokens;
 
   const NormalizedTokenUsage({
@@ -15,17 +22,18 @@ class NormalizedTokenUsage {
     required this.cacheReadInputTokens,
   });
 
-  static const zero = NormalizedTokenUsage(
-    inputTokens: 0,
-    outputTokens: 0,
-    cacheCreationInputTokens: 0,
-    cacheReadInputTokens: 0,
-  );
-
   int get totalInputTokens =>
       inputTokens + cacheCreationInputTokens + cacheReadInputTokens;
 
   int get totalTokens => totalInputTokens + outputTokens;
+
+  Map<String, dynamic> toAnthropicUsage() => {
+    'input_tokens': inputTokens,
+    'output_tokens': outputTokens,
+    if (cacheReadInputTokens > 0)
+      'cache_read_input_tokens': cacheReadInputTokens,
+    'cache_creation_input_tokens': cacheCreationInputTokens,
+  };
 
   /// Converts OpenAI usage into the internal Anthropic-compatible breakdown.
   ///
@@ -71,14 +79,6 @@ class NormalizedTokenUsage {
       cacheReadInputTokens: normalizedCacheRead,
     );
   }
-
-  Map<String, dynamic> toAnthropicUsage() => {
-    'input_tokens': inputTokens,
-    'output_tokens': outputTokens,
-    if (cacheReadInputTokens > 0)
-      'cache_read_input_tokens': cacheReadInputTokens,
-    'cache_creation_input_tokens': cacheCreationInputTokens,
-  };
 
   static int? _nonNegativeInt(Object? value) {
     final parsed = switch (value) {

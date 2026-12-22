@@ -5,21 +5,6 @@ import 'package:code_proxy/repository/request_log_repository.dart';
 import 'package:code_proxy/view_model/request_log_view_model.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-class _Repository extends Fake implements RequestLogRepository {
-  int queries = 0;
-  @override
-  Future<int> getTotalCount({int? statusCodeFilter}) async => 0;
-  @override
-  Future<List<RequestLogEntity>> getAll({
-    int? limit,
-    int? offset,
-    int? statusCodeFilter,
-  }) async {
-    queries++;
-    return [];
-  }
-}
-
 void main() {
   testWidgets(
     'persisted log events refresh only the active page and coalesce bursts',
@@ -62,4 +47,20 @@ void main() {
       await changes.close();
     },
   );
+}
+
+class _Repository extends Fake implements RequestLogRepository {
+  int queries = 0;
+  @override
+  Future<List<RequestLogEntity>> getAll({
+    int? limit,
+    int? offset,
+    int? statusCodeFilter,
+  }) async {
+    queries++;
+    return [];
+  }
+
+  @override
+  Future<int> getTotalCount({int? statusCodeFilter}) async => 0;
 }

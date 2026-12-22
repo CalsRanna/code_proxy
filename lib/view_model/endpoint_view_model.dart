@@ -7,28 +7,23 @@ import 'package:signals/signals.dart';
 import 'package:uuid/uuid.dart';
 
 class EndpointViewModel {
-  EndpointViewModel({
-    required EndpointRepository repository,
-    required ProxyServerController proxy,
-  }) : _endpointRepository = repository,
-       _proxy = proxy;
-
   final EndpointRepository _endpointRepository;
+
   final ProxyServerController _proxy;
   StreamSubscription<void>? _circuitBreakerSubscription;
   final Uuid _uuid = const Uuid();
   Timer? _circuitBreakerSyncTimer;
-
   // 初始化空列表
   final endpoints = listSignal<EndpointEntity>([]);
 
   /// 断路中的端点 ID 集合（纯内存状态）
   final forbiddenEndpointIds = setSignal<String>({});
 
-  Future<void> initSignals() async {
-    _ensureCircuitBreakerSyncStarted();
-    await _loadEndpoints();
-  }
+  EndpointViewModel({
+    required EndpointRepository repository,
+    required ProxyServerController proxy,
+  }) : _endpointRepository = repository,
+       _proxy = proxy;
 
   Future<void> addEndpoint({
     required String name,
@@ -78,78 +73,14 @@ class EndpointViewModel {
     await _loadEndpoints();
   }
 
-  /// 重置指定端点的断路器
-  Future<void> resetCircuitBreaker(String id) async {
-    _proxy.resetCircuitBreaker(id);
-  }
-
-  Future<void> toggleEnabled(String id) async {
-    final matching = endpoints.value.where((e) => e.id == id);
-    if (matching.isEmpty) return;
-    final endpoint = matching.first;
-    final updated = endpoint.copyWith(enabled: !endpoint.enabled);
-    await _endpointRepository.update(updated);
-    await _loadEndpoints();
-    // 重新启用端点时，重置断路器状态并清除 UI 断路标记
-    if (!endpoint.enabled && updated.enabled) {
-      resetCircuitBreaker(id);
-    }
-  }
-
-  Future<void> updateEndpoint(EndpointEntity endpoint) async {
-    await _endpointRepository.update(endpoint);
-    await _loadEndpoints();
-  }
-
-  Future<void> _loadEndpoints() async {
-    final allEndpoints = await _endpointRepository.getAll();
-    endpoints.value = allEndpoints;
-    // 通知代理服务器端点列表已更新
-    _notifyProxyServer();
-    _syncForbiddenEndpointIds();
-  }
-
-  /// 通知代理服务器端点列表已更新
-  void _notifyProxyServer() {
-    final enabled = endpoints.value.where((e) => e.enabled).toList();
-    _proxy.updateProxyEndpoints(enabled);
-  }
-
-  void _ensureCircuitBreakerSyncStarted() {
-    _circuitBreakerSubscription ??= _proxy.circuitBreakerChanges.listen(
-      (_) => _syncForbiddenEndpointIds(),
-    );
-    _circuitBreakerSyncTimer ??= Timer.periodic(
-      const Duration(seconds: 1),
-      (_) => _syncForbiddenEndpointIds(),
-    );
-  }
-
-  void _syncForbiddenEndpointIds() {
-    final endpointIds = endpoints.value.map((e) => e.id);
-    final openEndpointIds = _proxy.getOpenCircuitBreakerEndpointIds(
-      endpointIds,
-    );
-
-    if (_setEquals(forbiddenEndpointIds.value, openEndpointIds)) {
-      return;
-    }
-
-    forbiddenEndpointIds.value = openEndpointIds;
-  }
-
   void dispose() {
     _circuitBreakerSubscription?.cancel();
     _circuitBreakerSyncTimer?.cancel();
   }
 
-  bool _setEquals(Set<String> left, Set<String> right) {
-    if (identical(left, right)) return true;
-    if (left.length != right.length) return false;
-    for (final value in left) {
-      if (!right.contains(value)) return false;
-    }
-    return true;
+  Future<void> initSignals() async {
+    _ensureCircuitBreakerSyncStarted();
+    await _loadEndpoints();
   }
 
   /// 按拖拽后的顺序重排端点并持久化 weight。
@@ -194,5 +125,74 @@ class EndpointViewModel {
       if (previousWeights[endpoint.id] == endpoint.weight) continue;
       await _endpointRepository.update(endpoint);
     }
+  }
+
+  /// 重置指定端点的断路器
+  Future<void> resetCircuitBreaker(String id) async {
+    _proxy.resetCircuitBreaker(id);
+  }
+
+  Future<void> toggleEnabled(String id) async {
+    final matching = endpoints.value.where((e) => e.id == id);
+    if (matching.isEmpty) return;
+    final endpoint = matching.first;
+    final updated = endpoint.copyWith(enabled: !endpoint.enabled);
+    await _endpointRepository.update(updated);
+    await _loadEndpoints();
+    // 重新启用端点时，重置断路器状态并清除 UI 断路标记
+    if (!endpoint.enabled && updated.enabled) {
+      resetCircuitBreaker(id);
+    }
+  }
+
+  Future<void> updateEndpoint(EndpointEntity endpoint) async {
+    await _endpointRepository.update(endpoint);
+    await _loadEndpoints();
+  }
+
+  void _ensureCircuitBreakerSyncStarted() {
+    _circuitBreakerSubscription ??= _proxy.circuitBreakerChanges.listen(
+      (_) => _syncForbiddenEndpointIds(),
+    );
+    _circuitBreakerSyncTimer ??= Timer.periodic(
+      const Duration(seconds: 1),
+      (_) => _syncForbiddenEndpointIds(),
+    );
+  }
+
+  Future<void> _loadEndpoints() async {
+    final allEndpoints = await _endpointRepository.getAll();
+    endpoints.value = allEndpoints;
+    // 通知代理服务器端点列表已更新
+    _notifyProxyServer();
+    _syncForbiddenEndpointIds();
+  }
+
+  /// 通知代理服务器端点列表已更新
+  void _notifyProxyServer() {
+    final enabled = endpoints.value.where((e) => e.enabled).toList();
+    _proxy.updateProxyEndpoints(enabled);
+  }
+
+  bool _setEquals(Set<String> left, Set<String> right) {
+    if (identical(left, right)) return true;
+    if (left.length != right.length) return false;
+    for (final value in left) {
+      if (!right.contains(value)) return false;
+    }
+    return true;
+  }
+
+  void _syncForbiddenEndpointIds() {
+    final endpointIds = endpoints.value.map((e) => e.id);
+    final openEndpointIds = _proxy.getOpenCircuitBreakerEndpointIds(
+      endpointIds,
+    );
+
+    if (_setEquals(forbiddenEndpointIds.value, openEndpointIds)) {
+      return;
+    }
+
+    forbiddenEndpointIds.value = openEndpointIds;
   }
 }

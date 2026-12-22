@@ -8,24 +8,6 @@ import 'package:code_proxy/view_model/endpoint_view_model.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:laconic/laconic.dart';
 
-class _Database extends Fake implements Database {
-  _Database(this.laconic);
-  @override
-  final Laconic laconic;
-}
-
-class _Proxy extends Fake implements ProxyServerController {
-  List<EndpointEntity> endpoints = [];
-  @override
-  Stream<void> get circuitBreakerChanges => const Stream.empty();
-  @override
-  Set<String> getOpenCircuitBreakerEndpointIds(Iterable<String> ids) => {};
-  @override
-  void removeCircuitBreaker(String id) {}
-  @override
-  void updateProxyEndpoints(List<EndpointEntity> value) => endpoints = value;
-}
-
 void main() {
   for (final deleted in [
     ['a', 'b'],
@@ -121,4 +103,22 @@ void main() {
       await dir.delete(recursive: true);
     }
   });
+}
+
+class _Database extends Fake implements Database {
+  @override
+  final Laconic laconic;
+  _Database(this.laconic);
+}
+
+class _Proxy extends Fake implements ProxyServerController {
+  List<EndpointEntity> endpoints = [];
+  @override
+  Stream<void> get circuitBreakerChanges => const Stream.empty();
+  @override
+  Set<String> getOpenCircuitBreakerEndpointIds(Iterable<String> ids) => {};
+  @override
+  void removeCircuitBreaker(String id) {}
+  @override
+  void updateProxyEndpoints(List<EndpointEntity> value) => endpoints = value;
 }

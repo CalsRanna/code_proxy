@@ -6,17 +6,6 @@ import 'package:code_proxy/model/request_log_entity.dart';
 /// 后台 isolate 的 DashboardStatsLoader 从这里取 SQL 执行；
 /// request_logs 表结构或统计口径变更时只需修改此处。
 class DashboardAggregationSql {
-  /// SQLite `date()` 的时区修饰符，把 UTC 毫秒时间戳折算到本机当地日期。
-  ///
-  /// 用 `'+N minutes'` 而非 `'localtime'`：前者是标准语法、跨平台一致，
-  /// 且支持半小时（UTC+5:30）与 45 分钟（UTC+5:45）这类非整时偏移。
-  static String localDateModifier() {
-    final offsetMinutes = DateTime.now().timeZoneOffset.inMinutes;
-    return offsetMinutes >= 0
-        ? '+$offsetMinutes minutes'
-        : '$offsetMinutes minutes';
-  }
-
   /// 每日请求数（折线图与热力图共用，仅时间段不同）。
   static String dailyRequestStats(String localOffsetModifier) =>
       '''
@@ -27,6 +16,17 @@ class DashboardAggregationSql {
     GROUP BY date
     ORDER BY date
   ''';
+
+  /// SQLite `date()` 的时区修饰符，把 UTC 毫秒时间戳折算到本机当地日期。
+  ///
+  /// 用 `'+N minutes'` 而非 `'localtime'`：前者是标准语法、跨平台一致，
+  /// 且支持半小时（UTC+5:30）与 45 分钟（UTC+5:45）这类非整时偏移。
+  static String localDateModifier() {
+    final offsetMinutes = DateTime.now().timeZoneOffset.inMinutes;
+    return offsetMinutes >= 0
+        ? '+$offsetMinutes minutes'
+        : '$offsetMinutes minutes';
+  }
 
   /// 按「本地日期 + 模型」聚合的 token 用量（仅 2xx 成功请求）。
   ///

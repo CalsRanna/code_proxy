@@ -65,25 +65,6 @@ class RequestLogEntity {
     this.errorMessage,
   });
 
-  /// 包含缓存创建与缓存读取的总输入 token 数量。
-  int? get totalInputTokens {
-    if (inputTokens == null &&
-        cacheCreationInputTokens == null &&
-        cacheReadInputTokens == null) {
-      return null;
-    }
-    return (inputTokens ?? 0) +
-        (cacheCreationInputTokens ?? 0) +
-        (cacheReadInputTokens ?? 0);
-  }
-
-  /// 输入与输出合计 token 数量。
-  int? get totalTokens {
-    final totalInput = totalInputTokens;
-    if (totalInput == null && outputTokens == null) return null;
-    return (totalInput ?? 0) + (outputTokens ?? 0);
-  }
-
   /// 从 JSON 反序列化
   factory RequestLogEntity.fromJson(Map<String, dynamic> json) {
     return RequestLogEntity(
@@ -105,30 +86,23 @@ class RequestLogEntity {
     );
   }
 
-  /// 序列化为 JSON
-  Map<String, dynamic> toJson() {
-    return {
-      'id': id,
-      'timestamp': timestamp,
-      'endpointName': endpointName,
-      'path': path,
-      'method': method,
-      'statusCode': statusCode,
-      'responseTime': responseTime,
-      'model': model,
-      'originalModel': originalModel,
-      'inputTokens': inputTokens,
-      'outputTokens': outputTokens,
-      'cacheCreationInputTokens': cacheCreationInputTokens,
-      'cacheReadInputTokens': cacheReadInputTokens,
-      'ttftMs': ttftMs,
-      'errorMessage': errorMessage,
-    };
+  /// 包含缓存创建与缓存读取的总输入 token 数量。
+  int? get totalInputTokens {
+    if (inputTokens == null &&
+        cacheCreationInputTokens == null &&
+        cacheReadInputTokens == null) {
+      return null;
+    }
+    return (inputTokens ?? 0) +
+        (cacheCreationInputTokens ?? 0) +
+        (cacheReadInputTokens ?? 0);
   }
 
-  @override
-  String toString() {
-    return 'RequestLog(id: $id, method: $method, path: $path, statusCode: $statusCode)';
+  /// 输入与输出合计 token 数量。
+  int? get totalTokens {
+    final totalInput = totalInputTokens;
+    if (totalInput == null && outputTokens == null) return null;
+    return (totalInput ?? 0) + (outputTokens ?? 0);
   }
 
   /// 复制并修改部分字段
@@ -167,5 +141,31 @@ class RequestLogEntity {
       ttftMs: ttftMs ?? this.ttftMs,
       errorMessage: errorMessage ?? this.errorMessage,
     );
+  }
+
+  /// 序列化为 JSON
+  Map<String, dynamic> toJson() {
+    return {
+      'id': id,
+      'timestamp': timestamp,
+      'endpointName': endpointName,
+      'path': path,
+      'method': method,
+      'statusCode': statusCode,
+      'responseTime': responseTime,
+      'model': model,
+      'originalModel': originalModel,
+      'inputTokens': inputTokens,
+      'outputTokens': outputTokens,
+      'cacheCreationInputTokens': cacheCreationInputTokens,
+      'cacheReadInputTokens': cacheReadInputTokens,
+      'ttftMs': ttftMs,
+      'errorMessage': errorMessage,
+    };
+  }
+
+  @override
+  String toString() {
+    return 'RequestLog(id: $id, method: $method, path: $path, statusCode: $statusCode)';
   }
 }

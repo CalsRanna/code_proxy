@@ -24,6 +24,15 @@ class TokenExtractor {
     return AnthropicSseReader.scanUsage(text);
   }
 
+  Map<String, int?> _extractFromUsageMap(Map<String, dynamic> usage) {
+    return {
+      'input': usage['input_tokens'] as int?,
+      'output': usage['output_tokens'] as int?,
+      'cache_creation': usage['cache_creation_input_tokens'] as int?,
+      'cache_read': usage['cache_read_input_tokens'] as int?,
+    };
+  }
+
   Map<String, int?>? _tryExtractFromJson(String text) {
     try {
       final json = jsonDecode(text) as Map<String, dynamic>;
@@ -33,14 +42,5 @@ class TokenExtractor {
       }
     } catch (_) {}
     return null;
-  }
-
-  Map<String, int?> _extractFromUsageMap(Map<String, dynamic> usage) {
-    return {
-      'input': usage['input_tokens'] as int?,
-      'output': usage['output_tokens'] as int?,
-      'cache_creation': usage['cache_creation_input_tokens'] as int?,
-      'cache_read': usage['cache_read_input_tokens'] as int?,
-    };
   }
 }

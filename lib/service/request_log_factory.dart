@@ -10,11 +10,6 @@ import 'package:uuid/uuid.dart';
 class RequestLogFactory {
   RequestLogFactory._();
 
-  /// 创建请求记录器实例
-  static RequestLogFactory create() {
-    return RequestLogFactory._();
-  }
-
   /// 为本次上游尝试创建独立的日志记录。
   ///
   /// 每次调用生成新 ID，时间戳为记录创建时间，耗时与首字用时取自
@@ -107,5 +102,10 @@ class RequestLogFactory {
     }
 
     return null;
+  }
+
+  /// 创建请求记录器实例
+  static RequestLogFactory create() {
+    return RequestLogFactory._();
   }
 }

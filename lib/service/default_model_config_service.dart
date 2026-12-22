@@ -12,9 +12,9 @@ import 'package:yaml/yaml.dart';
 /// 负责读取 ~/.code_proxy/default_model.yaml 中的默认模型配置
 class DefaultModelConfigService {
   static final instance = DefaultModelConfigService._();
-  DefaultModelConfigService._();
-
   DefaultModelConfig? _config;
+
+  DefaultModelConfigService._();
 
   /// 获取配置
   ///
@@ -85,6 +85,27 @@ class DefaultModelConfigService {
     }
   }
 
+  @visibleForTesting
+  void replaceConfigForTesting(DefaultModelConfig config) {
+    _config = config;
+  }
+
+  /// 保存配置到文件并更新内存
+  Future<void> save(DefaultModelConfig config) async {
+    config.validateForSave();
+    final path = getConfigPath();
+    final file = File(path);
+    await file.parent.create(recursive: true);
+    await file.writeAsString(config.toYamlString());
+    _config = config;
+  }
+
+  /// 创建默认配置文件
+  Future<void> _createDefaultConfig(File file) async {
+    await file.parent.create(recursive: true);
+    await file.writeAsString(DefaultModelConfig.defaultConfig.toYamlString());
+  }
+
   /// 检测是否含旧版键名(anthropic_default_* 前缀)。
   ///
   /// 2.x 之前的版本写入这些键;v2 大版本起改为无前缀键(haiku_model 等),
@@ -117,26 +138,5 @@ class DefaultModelConfigService {
       opusModel: read('anthropic_default_opus_model'),
       fableModel: read('anthropic_default_fable_model'),
     );
-  }
-
-  /// 保存配置到文件并更新内存
-  Future<void> save(DefaultModelConfig config) async {
-    config.validateForSave();
-    final path = getConfigPath();
-    final file = File(path);
-    await file.parent.create(recursive: true);
-    await file.writeAsString(config.toYamlString());
-    _config = config;
-  }
-
-  /// 创建默认配置文件
-  Future<void> _createDefaultConfig(File file) async {
-    await file.parent.create(recursive: true);
-    await file.writeAsString(DefaultModelConfig.defaultConfig.toYamlString());
-  }
-
-  @visibleForTesting
-  void replaceConfigForTesting(DefaultModelConfig config) {
-    _config = config;
   }
 }

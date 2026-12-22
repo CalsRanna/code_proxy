@@ -8,18 +8,6 @@ import 'dart:convert';
 /// 默认某族"精确映射到端点实际模型。模型演进(升级/新增家族)只需更新
 /// 本配置,无需更新客户端。
 class DefaultModelConfig {
-  final String haikuModel;
-  final String sonnetModel;
-  final String opusModel;
-  final String fableModel;
-
-  const DefaultModelConfig({
-    required this.haikuModel,
-    required this.sonnetModel,
-    required this.opusModel,
-    this.fableModel = '',
-  });
-
   /// 字段元数据表 —— 单一事实源。
   ///
   /// 设置页对话框、/v1/models 发现列表、mapper 入口表、
@@ -38,43 +26,27 @@ class DefaultModelConfig {
   /// 必需的配置字段(缺失即抛异常,保持原有严格性)
   static const requiredFields = ['haiku_model', 'sonnet_model', 'opus_model'];
 
-  /// 取值:按元数据表字段读取对应模型 ID。
-  String valueFor(ModelFamilyField field) {
-    return switch (field.family) {
-      'haiku' => haikuModel,
-      'sonnet' => sonnetModel,
-      'opus' => opusModel,
-      'fable' => fableModel,
-      _ => '',
-    };
-  }
+  /// 默认配置(仅用于创建新配置文件)
+  static const defaultConfig = DefaultModelConfig(
+    haikuModel: 'claude-haiku-4-5-20251001',
+    sonnetModel: 'claude-sonnet-4-5-20250929',
+    opusModel: 'claude-opus-4-5-20251101',
+    fableModel: 'claude-fable-5-1',
+  );
+  final String haikuModel;
 
-  /// 保存时四个入口模型均必填且不能重复。
-  /// 旧配置仍可加载，编辑保存时统一按此规则校验。
-  void validateForSave() {
-    final modelFields = <String, ModelFamilyField>{};
-    for (final field in familyFields) {
-      final modelId = valueFor(field).trim();
-      if (modelId.isEmpty) {
-        throw ModelConfigException('${field.label} 模型不能为空');
-      }
-      final existingField = modelFields[modelId];
-      if (existingField != null) {
-        throw ModelConfigException(
-          '${existingField.label} 与 ${field.label} 的入口模型不能重复',
-        );
-      }
-      modelFields[modelId] = field;
-    }
-  }
+  final String sonnetModel;
 
-  /// 非空条目列表(entry: 字段元数据 + 模型 ID)。
-  ///
-  /// 发现列表据此构建;field 为空(slot 未配置)时不产生条目。
-  List<(ModelFamilyField, String)> get familyEntries => [
-    for (final field in familyFields)
-      if (valueFor(field).isNotEmpty) (field, valueFor(field)),
-  ];
+  final String opusModel;
+
+  final String fableModel;
+
+  const DefaultModelConfig({
+    required this.haikuModel,
+    required this.sonnetModel,
+    required this.opusModel,
+    this.fableModel = '',
+  });
 
   /// 按族名 map 构建(设置页遍历保存用);未出现的族回退为空。
   factory DefaultModelConfig.fromFamilyValues(Map<String, String> values) {
@@ -111,6 +83,14 @@ class DefaultModelConfig {
     );
   }
 
+  /// 非空条目列表(entry: 字段元数据 + 模型 ID)。
+  ///
+  /// 发现列表据此构建;field 为空(slot 未配置)时不产生条目。
+  List<(ModelFamilyField, String)> get familyEntries => [
+    for (final field in familyFields)
+      if (valueFor(field).isNotEmpty) (field, valueFor(field)),
+  ];
+
   /// 生成默认配置的 YAML 字符串
   ///
   /// 总是输出全部字段(空值输出空串),保持文件结构可预期:
@@ -129,13 +109,45 @@ class DefaultModelConfig {
     return lines.toString();
   }
 
-  /// 默认配置(仅用于创建新配置文件)
-  static const defaultConfig = DefaultModelConfig(
-    haikuModel: 'claude-haiku-4-5-20251001',
-    sonnetModel: 'claude-sonnet-4-5-20250929',
-    opusModel: 'claude-opus-4-5-20251101',
-    fableModel: 'claude-fable-5-1',
-  );
+  /// 保存时四个入口模型均必填且不能重复。
+  /// 旧配置仍可加载，编辑保存时统一按此规则校验。
+  void validateForSave() {
+    final modelFields = <String, ModelFamilyField>{};
+    for (final field in familyFields) {
+      final modelId = valueFor(field).trim();
+      if (modelId.isEmpty) {
+        throw ModelConfigException('${field.label} 模型不能为空');
+      }
+      final existingField = modelFields[modelId];
+      if (existingField != null) {
+        throw ModelConfigException(
+          '${existingField.label} 与 ${field.label} 的入口模型不能重复',
+        );
+      }
+      modelFields[modelId] = field;
+    }
+  }
+
+  /// 取值:按元数据表字段读取对应模型 ID。
+  String valueFor(ModelFamilyField field) {
+    return switch (field.family) {
+      'haiku' => haikuModel,
+      'sonnet' => sonnetModel,
+      'opus' => opusModel,
+      'fable' => fableModel,
+      _ => '',
+    };
+  }
+}
+
+/// 模型配置异常
+class ModelConfigException implements Exception {
+  final String message;
+
+  ModelConfigException(this.message);
+
+  @override
+  String toString() => message;
 }
 
 /// 单家族字段的元数据。
@@ -151,14 +163,4 @@ class ModelFamilyField {
   final String label;
 
   const ModelFamilyField(this.key, this.family, this.label);
-}
-
-/// 模型配置异常
-class ModelConfigException implements Exception {
-  final String message;
-
-  ModelConfigException(this.message);
-
-  @override
-  String toString() => message;
 }

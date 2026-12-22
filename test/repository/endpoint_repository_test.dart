@@ -7,13 +7,6 @@ import 'package:code_proxy/repository/endpoint_repository.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:laconic/laconic.dart';
 
-class _Database extends Fake implements Database {
-  @override
-  final Laconic laconic;
-
-  _Database(this.laconic);
-}
-
 void main() {
   late Directory directory;
   late Laconic laconic;
@@ -112,4 +105,11 @@ void main() {
       expect(row['anthropic_base_url'], 'https://new.example.com/v1');
     }
   });
+}
+
+class _Database extends Fake implements Database {
+  @override
+  final Laconic laconic;
+
+  _Database(this.laconic);
 }

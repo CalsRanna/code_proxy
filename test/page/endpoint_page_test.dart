@@ -16,23 +16,6 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../test_helpers.dart';
 
-class _Database extends Fake implements Database {
-  _Database(this.laconic);
-  @override
-  final Laconic laconic;
-}
-
-class _Proxy extends Fake implements ProxyServerController {
-  @override
-  Stream<void> get circuitBreakerChanges => const Stream.empty();
-  @override
-  Set<String> getOpenCircuitBreakerEndpointIds(Iterable<String> ids) => {};
-  @override
-  void removeCircuitBreaker(String id) {}
-  @override
-  void updateProxyEndpoints(List<EndpointEntity> value) {}
-}
-
 void main() {
   testWidgets('端点页按窗口宽度三列排布，第四张卡片换行', (tester) async {
     await tester.binding.setSurfaceSize(const Size(1080, 720));
@@ -167,4 +150,21 @@ void main() {
     expect(toggled, isFalse);
     expect(find.text('编辑'), findsNothing);
   });
+}
+
+class _Database extends Fake implements Database {
+  @override
+  final Laconic laconic;
+  _Database(this.laconic);
+}
+
+class _Proxy extends Fake implements ProxyServerController {
+  @override
+  Stream<void> get circuitBreakerChanges => const Stream.empty();
+  @override
+  Set<String> getOpenCircuitBreakerEndpointIds(Iterable<String> ids) => {};
+  @override
+  void removeCircuitBreaker(String id) {}
+  @override
+  void updateProxyEndpoints(List<EndpointEntity> value) {}
 }

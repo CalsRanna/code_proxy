@@ -1,7 +1,7 @@
 import 'package:code_proxy/model/request_log_entity.dart';
 import 'package:code_proxy/theme/shadcn_colors.dart';
-import 'package:code_proxy/util/format_number_util.dart';
 import 'package:code_proxy/theme/shadcn_spacing.dart';
+import 'package:code_proxy/util/format_number_util.dart';
 import 'package:flutter/material.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
@@ -77,6 +77,46 @@ class RequestLogDetailDialog extends StatelessWidget {
     );
   }
 
+  Widget _buildListItem({
+    IconData? icon,
+    required String label,
+    int? maxLines = 1,
+    required String value,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: ShadcnSpacing.spacing8),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: ShadcnSpacing.spacing16,
+        children: [
+          SizedBox(
+            width: 120,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              spacing: ShadcnSpacing.spacing4,
+              children: [
+                if (icon != null)
+                  Icon(
+                    icon,
+                    color: ShadcnColors.lightMutedForeground,
+                    size: 16,
+                  ),
+                Text(label),
+              ],
+            ),
+          ),
+          Expanded(
+            child: Text(
+              value,
+              maxLines: maxLines,
+              overflow: maxLines == null ? null : TextOverflow.ellipsis,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildTokenItem(RequestLogEntity log) {
     final input = log.inputTokens ?? 0;
     final cacheCreate = log.cacheCreationInputTokens ?? 0;
@@ -145,46 +185,6 @@ class RequestLogDetailDialog extends StatelessWidget {
                   ),
                 ],
               ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildListItem({
-    IconData? icon,
-    required String label,
-    int? maxLines = 1,
-    required String value,
-  }) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: ShadcnSpacing.spacing8),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: ShadcnSpacing.spacing16,
-        children: [
-          SizedBox(
-            width: 120,
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.end,
-              spacing: ShadcnSpacing.spacing4,
-              children: [
-                if (icon != null)
-                  Icon(
-                    icon,
-                    color: ShadcnColors.lightMutedForeground,
-                    size: 16,
-                  ),
-                Text(label),
-              ],
-            ),
-          ),
-          Expanded(
-            child: Text(
-              value,
-              maxLines: maxLines,
-              overflow: maxLines == null ? null : TextOverflow.ellipsis,
             ),
           ),
         ],

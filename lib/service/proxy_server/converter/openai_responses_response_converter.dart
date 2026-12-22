@@ -58,6 +58,34 @@ class OpenAiResponsesResponseConverter {
     };
   }
 
+  /// function_call item → tool_use block。
+  /// arguments 解析失败时兜底 {"raw_arguments": "..."}，不让单个坏参毁掉整个响应。
+  Map<String, dynamic>? _convertFunctionCall(Map item) {
+    final name = item['name'];
+    if (name is! String || name.isEmpty) return null;
+
+    Object? input;
+    final arguments = item['arguments'];
+    if (arguments is String && arguments.isNotEmpty) {
+      try {
+        final decoded = jsonDecode(arguments);
+        input = decoded is Map ? decoded : {'value': decoded};
+      } catch (_) {
+        input = {'raw_arguments': arguments};
+      }
+    }
+
+    return {
+      'type': 'tool_use',
+      'id':
+          item['call_id'] ??
+          item['id'] ??
+          'toolu_${DateTime.now().microsecondsSinceEpoch}',
+      'name': name,
+      'input': input ?? <String, dynamic>{},
+    };
+  }
+
   /// 按序遍历 output[] items → Anthropic content blocks。
   ///
   /// - reasoning item：summary 数组或 content 中的推理文本转为 thinking block
@@ -106,6 +134,25 @@ class OpenAiResponsesResponseConverter {
     return (blocks: blocks, hasToolUse: hasToolUse);
   }
 
+  /// message item 的 content parts 文本列表。
+  List<String> _messageItemParts(Map item) {
+    final parts = <String>[];
+    final content = item['content'];
+    if (content is! List) return parts;
+    for (final p in content) {
+      if (p is! Map) continue;
+      final text = switch (p['type']) {
+        'output_text' => p['text'],
+        'refusal' => p['refusal'],
+        _ => null,
+      };
+      if (text is String) {
+        parts.add(text);
+      }
+    }
+    return parts;
+  }
+
   /// reasoning item 的思考文本。
   ///
   /// 优先拼 `summary[]` 的 summary_text；部分网关（如 deepseek 系）不产生
@@ -133,51 +180,21 @@ class OpenAiResponsesResponseConverter {
     return parts.isEmpty ? null : parts.join('\n');
   }
 
-  /// message item 的 content parts 文本列表。
-  List<String> _messageItemParts(Map item) {
-    final parts = <String>[];
-    final content = item['content'];
-    if (content is! List) return parts;
-    for (final p in content) {
-      if (p is! Map) continue;
-      final text = switch (p['type']) {
-        'output_text' => p['text'],
-        'refusal' => p['refusal'],
-        _ => null,
-      };
-      if (text is String) {
-        parts.add(text);
-      }
-    }
-    return parts;
-  }
+  /// Responses API usage → Anthropic usage。
+  ///
+  /// OpenAI 的 input_tokens 是包含缓存的总输入；Anthropic 的
+  /// input_tokens 只表示未缓存输入。这里在协议边界拆成互斥的三类，
+  /// 避免统计和计费再次把缓存 token 算入普通输入。
+  static Map<String, dynamic> convertUsage(dynamic rawUsage) {
+    if (rawUsage is! Map) return NormalizedTokenUsage.zero.toAnthropicUsage();
 
-  /// function_call item → tool_use block。
-  /// arguments 解析失败时兜底 {"raw_arguments": "..."}，不让单个坏参毁掉整个响应。
-  Map<String, dynamic>? _convertFunctionCall(Map item) {
-    final name = item['name'];
-    if (name is! String || name.isEmpty) return null;
-
-    Object? input;
-    final arguments = item['arguments'];
-    if (arguments is String && arguments.isNotEmpty) {
-      try {
-        final decoded = jsonDecode(arguments);
-        input = decoded is Map ? decoded : {'value': decoded};
-      } catch (_) {
-        input = {'raw_arguments': arguments};
-      }
-    }
-
-    return {
-      'type': 'tool_use',
-      'id':
-          item['call_id'] ??
-          item['id'] ??
-          'toolu_${DateTime.now().microsecondsSinceEpoch}',
-      'name': name,
-      'input': input ?? <String, dynamic>{},
-    };
+    final normalized = extractOpenAiUsage(
+      rawUsage,
+      totalInputKey: 'input_tokens',
+      outputKey: 'output_tokens',
+      detailsKey: 'input_tokens_details',
+    );
+    return (normalized ?? NormalizedTokenUsage.zero).toAnthropicUsage();
   }
 
   /// Responses API 响应 → Anthropic stop_reason。
@@ -194,22 +211,5 @@ class OpenAiResponsesResponseConverter {
       return 'end_turn';
     }
     return 'end_turn';
-  }
-
-  /// Responses API usage → Anthropic usage。
-  ///
-  /// OpenAI 的 input_tokens 是包含缓存的总输入；Anthropic 的
-  /// input_tokens 只表示未缓存输入。这里在协议边界拆成互斥的三类，
-  /// 避免统计和计费再次把缓存 token 算入普通输入。
-  static Map<String, dynamic> convertUsage(dynamic rawUsage) {
-    if (rawUsage is! Map) return NormalizedTokenUsage.zero.toAnthropicUsage();
-
-    final normalized = extractOpenAiUsage(
-      rawUsage,
-      totalInputKey: 'input_tokens',
-      outputKey: 'output_tokens',
-      detailsKey: 'input_tokens_details',
-    );
-    return (normalized ?? NormalizedTokenUsage.zero).toAnthropicUsage();
   }
 }

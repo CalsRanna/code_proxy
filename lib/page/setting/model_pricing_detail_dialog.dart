@@ -4,6 +4,15 @@ import 'package:code_proxy/theme/shadcn_spacing.dart';
 import 'package:flutter/material.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
+String formatModelPrice(double price) {
+  if (price == 0) return '-';
+  var text = price.toStringAsFixed(6).replaceFirst(RegExp(r'0+$'), '');
+  if (text.endsWith('.')) {
+    text = text.substring(0, text.length - 1);
+  }
+  return '\$$text / MTok';
+}
+
 class ModelPricingDetailDialog extends StatelessWidget {
   final ModelPricingEntity model;
 
@@ -74,13 +83,4 @@ class ModelPricingDetailDialog extends StatelessWidget {
       ),
     );
   }
-}
-
-String formatModelPrice(double price) {
-  if (price == 0) return '-';
-  var text = price.toStringAsFixed(6).replaceFirst(RegExp(r'0+$'), '');
-  if (text.endsWith('.')) {
-    text = text.substring(0, text.length - 1);
-  }
-  return '\$$text / MTok';
 }

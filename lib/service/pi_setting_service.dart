@@ -17,6 +17,20 @@ import 'package:path/path.dart' as p;
 /// 本服务只替换 `providers["code-proxy"]`，`$schema` 与用户添加的其它
 /// provider 原样保留，并且只写 models.json 文档中定义的字段。
 class PiSettingService {
+  static const providerId = 'code-proxy';
+
+  static const providerName = 'Code Proxy';
+  static const _schemaUrl = 'https://pi.dev/schemas/models.schema.json';
+
+  /// pi 把 `maxTokens` 原样作为 `max_tokens` 发给上游，超过模型输出上限
+  /// 会被直接拒绝。入口模型名由端点族映射决定，取对所有 Claude 模型都
+  /// 安全的保守值，而不是猜某个具体模型的上限。
+  static const _maxOutputTokens = 32000;
+
+  final String _rootDirectory;
+
+  final DefaultModelConfig Function() _readModelConfig;
+  final ModelPricingEntity? Function(String) _getPricing;
   PiSettingService({
     String? rootDirectory,
     DefaultModelConfig Function()? readModelConfig,
@@ -28,19 +42,6 @@ class PiSettingService {
            readModelConfig ?? (() => DefaultModelConfigService.instance.config),
        _getPricing = getPricing ?? ModelPricingService.instance.getPricing;
 
-  static const providerId = 'code-proxy';
-  static const providerName = 'Code Proxy';
-  static const _schemaUrl = 'https://pi.dev/schemas/models.schema.json';
-
-  /// pi 把 `maxTokens` 原样作为 `max_tokens` 发给上游，超过模型输出上限
-  /// 会被直接拒绝。入口模型名由端点族映射决定，取对所有 Claude 模型都
-  /// 安全的保守值，而不是猜某个具体模型的上限。
-  static const _maxOutputTokens = 32000;
-
-  final String _rootDirectory;
-  final DefaultModelConfig Function() _readModelConfig;
-  final ModelPricingEntity? Function(String) _getPricing;
-
   String get settingsPath => p.join(_rootDirectory, 'models.json');
 
   Future<void> updateProxySetting({
@@ -49,6 +50,41 @@ class PiSettingService {
   }) => ProxySettingsFile.serialized(
     () => _update(authToken: authToken, port: port),
   );
+
+  Map<String, dynamic> _buildModel(String modelId) {
+    final contextWindow = _getPricing(modelId)?.contextWindow;
+    return {
+      // 必须精确等于 mapper 的入口 ID（default_model 的真实模型 ID），
+      // 否则代理不映射，模型名原样透传给端点。
+      'id': modelId,
+      'name': modelDisplayName(modelId),
+      'reasoning': true,
+      'input': const ['text', 'image'],
+      // 上下文未知时省略，pi 用自己的默认值；入口模型名不在 pi 目录里，
+      // 写 0 没有意义。实际窗口仍由映射后的上游模型决定。
+      if (contextWindow != null) 'contextWindow': contextWindow,
+      'maxTokens': _maxOutputTokens,
+    };
+  }
+
+  Map<String, dynamic> _buildProvider({
+    required String authToken,
+    required int port,
+  }) {
+    final config = _readModelConfig();
+    return {
+      'name': providerName,
+      // pi 的 Anthropic 客户端自己拼接 /v1/messages，baseUrl 不能带 /v1。
+      'baseUrl': 'http://127.0.0.1:$port',
+      'api': 'anthropic-messages',
+      // apiKey 默认以 x-api-key 发送（authHeader 默认 false），与本地代理
+      // 的令牌校验一致，不需要额外配置。
+      'apiKey': authToken,
+      'models': [
+        for (final (_, modelId) in config.familyEntries) _buildModel(modelId),
+      ],
+    };
+  }
 
   Future<void> _update({required String authToken, required int port}) async {
     // 未安装 pi 时静默跳过，检测方式与 Claude Desktop 一致。
@@ -76,41 +112,6 @@ class PiSettingService {
       file,
       utf8.encode(JsonEncoder.withIndent('  ').convert(settings)),
     );
-  }
-
-  Map<String, dynamic> _buildProvider({
-    required String authToken,
-    required int port,
-  }) {
-    final config = _readModelConfig();
-    return {
-      'name': providerName,
-      // pi 的 Anthropic 客户端自己拼接 /v1/messages，baseUrl 不能带 /v1。
-      'baseUrl': 'http://127.0.0.1:$port',
-      'api': 'anthropic-messages',
-      // apiKey 默认以 x-api-key 发送（authHeader 默认 false），与本地代理
-      // 的令牌校验一致，不需要额外配置。
-      'apiKey': authToken,
-      'models': [
-        for (final (_, modelId) in config.familyEntries) _buildModel(modelId),
-      ],
-    };
-  }
-
-  Map<String, dynamic> _buildModel(String modelId) {
-    final contextWindow = _getPricing(modelId)?.contextWindow;
-    return {
-      // 必须精确等于 mapper 的入口 ID（default_model 的真实模型 ID），
-      // 否则代理不映射，模型名原样透传给端点。
-      'id': modelId,
-      'name': modelDisplayName(modelId),
-      'reasoning': true,
-      'input': const ['text', 'image'],
-      // 上下文未知时省略，pi 用自己的默认值；入口模型名不在 pi 目录里，
-      // 写 0 没有意义。实际窗口仍由映射后的上游模型决定。
-      if (contextWindow != null) 'contextWindow': contextWindow,
-      'maxTokens': _maxOutputTokens,
-    };
   }
 
   static Future<Map<String, dynamic>> _readJsonObject(File file) async {

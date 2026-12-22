@@ -19,25 +19,6 @@ import 'package:code_proxy/database/migration/migration_202609090001.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:laconic/laconic.dart';
 
-final _migrations = <(String, Future<void> Function(Laconic))>[
-  (Migration202512110000.name, Migration202512110000().migrate),
-  (Migration202512150000.name, Migration202512150000().migrate),
-  (Migration202512150001.name, Migration202512150001().migrate),
-  (Migration202512310000.name, Migration202512310000().migrate),
-  (Migration202601100000.name, Migration202601100000().migrate),
-  (Migration202602080000.name, Migration202602080000().migrate),
-  (Migration202603110000.name, Migration202603110000().migrate),
-  (Migration202603130000.name, Migration202603130000().migrate),
-  (Migration202604230000.name, Migration202604230000().migrate),
-  (Migration202605100000.name, Migration202605100000().migrate),
-  (Migration202608150000.name, Migration202608150000().migrate),
-  (Migration202608221000.name, Migration202608221000().migrate),
-  (Migration202609070000.name, Migration202609070000().migrate),
-  (Migration202609070001.name, Migration202609070001().migrate),
-  (Migration202609090000.name, Migration202609090000().migrate),
-  (Migration202609090001.name, Migration202609090001().migrate),
-];
-
 void main() {
   late Directory dir;
   late String path;
@@ -246,3 +227,22 @@ void main() {
     expect(await db.table('request_logs').count(), 0);
   });
 }
+
+final _migrations = <(String, Future<void> Function(Laconic))>[
+  (Migration202512110000.name, Migration202512110000().migrate),
+  (Migration202512150000.name, Migration202512150000().migrate),
+  (Migration202512150001.name, Migration202512150001().migrate),
+  (Migration202512310000.name, Migration202512310000().migrate),
+  (Migration202601100000.name, Migration202601100000().migrate),
+  (Migration202602080000.name, Migration202602080000().migrate),
+  (Migration202603110000.name, Migration202603110000().migrate),
+  (Migration202603130000.name, Migration202603130000().migrate),
+  (Migration202604230000.name, Migration202604230000().migrate),
+  (Migration202605100000.name, Migration202605100000().migrate),
+  (Migration202608150000.name, Migration202608150000().migrate),
+  (Migration202608221000.name, Migration202608221000().migrate),
+  (Migration202609070000.name, Migration202609070000().migrate),
+  (Migration202609070001.name, Migration202609070001().migrate),
+  (Migration202609090000.name, Migration202609090000().migrate),
+  (Migration202609090001.name, Migration202609090001().migrate),
+];

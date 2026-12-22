@@ -29,8 +29,17 @@ class DashboardRequestHeatmap extends StatefulWidget {
 }
 
 class _DashboardRequestHeatmapState extends State<DashboardRequestHeatmap> {
+  /// 绘制区顶部偏移：月份标签行 + 与格子行的间距。
+  static const double _cellsTopOffset =
+      DashboardRequestHeatmap._monthLabelHeight + ShadcnSpacing.spacing4;
+
+  /// 格子行起点 x：星期标签列 + 右侧间距。
+  static const double _cellsLeftOffset =
+      DashboardRequestHeatmap._weekdayLabelWidth + ShadcnSpacing.spacing4;
+
   /// 当前 hover 的格子坐标（周列 × 星期行），null 表示无 hover。
   int? _hoveredWeek;
+
   int? _hoveredDay;
 
   @override
@@ -156,73 +165,6 @@ class _DashboardRequestHeatmapState extends State<DashboardRequestHeatmap> {
     );
   }
 
-  /// 根据鼠标位置计算 hover 的格子并更新状态。
-  void _handleHover(
-    Offset localPosition,
-    List<List<_DayData>> heatmapData,
-    double cellSize,
-  ) {
-    final stride = cellSize + DashboardRequestHeatmap._cellSpacing;
-    final x =
-        localPosition.dx -
-        DashboardRequestHeatmap._weekdayLabelWidth -
-        ShadcnSpacing.spacing4;
-    final y = localPosition.dy - _cellsTopOffset;
-
-    // 命中标签列/标签行或越界时视为无 hover
-    if (x < 0 || y < 0) {
-      _clearHoverIfNeeded();
-      return;
-    }
-    final week = (x / stride).floor();
-    final day = (y / stride).floor();
-    if (week < 0 ||
-        week >= heatmapData.length ||
-        day < 0 ||
-        day >= DashboardRequestHeatmap._daysPerWeek) {
-      _clearHoverIfNeeded();
-      return;
-    }
-    final weekData = heatmapData[week];
-    if (weekData.isEmpty || weekData[day].isEmpty) {
-      _clearHoverIfNeeded();
-      return;
-    }
-    if (week != _hoveredWeek || day != _hoveredDay) {
-      setState(() {
-        _hoveredWeek = week;
-        _hoveredDay = day;
-      });
-    }
-  }
-
-  void _clearHoverIfNeeded() {
-    if (_hoveredWeek == null && _hoveredDay == null) return;
-    setState(() {
-      _hoveredWeek = null;
-      _hoveredDay = null;
-    });
-  }
-
-  /// 绘制区顶部偏移：月份标签行 + 与格子行的间距。
-  static const double _cellsTopOffset =
-      DashboardRequestHeatmap._monthLabelHeight + ShadcnSpacing.spacing4;
-
-  /// 格子行起点 x：星期标签列 + 右侧间距。
-  static const double _cellsLeftOffset =
-      DashboardRequestHeatmap._weekdayLabelWidth + ShadcnSpacing.spacing4;
-
-  double _totalWidth(int totalWeeks, double cellSize) {
-    return totalWeeks * (cellSize + DashboardRequestHeatmap._cellSpacing) +
-        _cellsLeftOffset;
-  }
-
-  double _totalHeight(double cellSize) {
-    return _cellsTopOffset +
-        DashboardRequestHeatmap._daysPerWeek *
-            (cellSize + DashboardRequestHeatmap._cellSpacing);
-  }
-
   /// 计算格子大小
   /// 每个格子有 margin: all(1)，所以每个格子实际占用 cellSize + _cellSpacing
   double _calculateCellSize(double availableWidth, int totalWeeks) {
@@ -242,6 +184,14 @@ class _DashboardRequestHeatmapState extends State<DashboardRequestHeatmap> {
     final daysToSaturday =
         (6 - date.weekday % DashboardRequestHeatmap._daysPerWeek);
     return date.add(Duration(days: daysToSaturday));
+  }
+
+  void _clearHoverIfNeeded() {
+    if (_hoveredWeek == null && _hoveredDay == null) return;
+    setState(() {
+      _hoveredWeek = null;
+      _hoveredDay = null;
+    });
   }
 
   /// 创建单个日期的数据
@@ -322,11 +272,83 @@ class _DashboardRequestHeatmapState extends State<DashboardRequestHeatmap> {
     return weeksList;
   }
 
+  /// 根据鼠标位置计算 hover 的格子并更新状态。
+  void _handleHover(
+    Offset localPosition,
+    List<List<_DayData>> heatmapData,
+    double cellSize,
+  ) {
+    final stride = cellSize + DashboardRequestHeatmap._cellSpacing;
+    final x =
+        localPosition.dx -
+        DashboardRequestHeatmap._weekdayLabelWidth -
+        ShadcnSpacing.spacing4;
+    final y = localPosition.dy - _cellsTopOffset;
+
+    // 命中标签列/标签行或越界时视为无 hover
+    if (x < 0 || y < 0) {
+      _clearHoverIfNeeded();
+      return;
+    }
+    final week = (x / stride).floor();
+    final day = (y / stride).floor();
+    if (week < 0 ||
+        week >= heatmapData.length ||
+        day < 0 ||
+        day >= DashboardRequestHeatmap._daysPerWeek) {
+      _clearHoverIfNeeded();
+      return;
+    }
+    final weekData = heatmapData[week];
+    if (weekData.isEmpty || weekData[day].isEmpty) {
+      _clearHoverIfNeeded();
+      return;
+    }
+    if (week != _hoveredWeek || day != _hoveredDay) {
+      setState(() {
+        _hoveredWeek = week;
+        _hoveredDay = day;
+      });
+    }
+  }
+
   /// 判断两个日期是否为同一天
   bool _isSameDay(DateTime date1, DateTime date2) {
     return date1.year == date2.year &&
         date1.month == date2.month &&
         date1.day == date2.day;
+  }
+
+  double _totalHeight(double cellSize) {
+    return _cellsTopOffset +
+        DashboardRequestHeatmap._daysPerWeek *
+            (cellSize + DashboardRequestHeatmap._cellSpacing);
+  }
+
+  double _totalWidth(int totalWeeks, double cellSize) {
+    return totalWeeks * (cellSize + DashboardRequestHeatmap._cellSpacing) +
+        _cellsLeftOffset;
+  }
+}
+
+class _DayData {
+  final DateTime date;
+  final int requests;
+  final bool isToday;
+  final bool isEmpty;
+  final bool isFuture;
+
+  const _DayData({
+    required this.date,
+    required this.requests,
+    required this.isToday,
+    this.isEmpty = false,
+    this.isFuture = false,
+  });
+
+  /// 创建空白占位符（年初/年末）
+  factory _DayData.empty(DateTime date) {
+    return _DayData(date: date, requests: -1, isToday: false, isEmpty: true);
   }
 }
 
@@ -355,30 +377,25 @@ class _HeatmapPainter extends CustomPainter {
     _paintMonthLabels(canvas, cellsLeft, stride);
   }
 
-  void _paintWeekdayLabels(Canvas canvas, double cellsTop, double stride) {
-    const weekdays = ['', '一', '', '三', '', '五', ''];
-    for (int i = 0; i < weekdays.length; i++) {
-      final label = weekdays[i];
-      if (label.isEmpty) continue;
-      final textPainter = TextPainter(
-        text: TextSpan(
-          text: label,
-          style: const TextStyle(
-            fontSize: DashboardRequestHeatmap._weekdayLabelFontSize,
-            color: ShadcnColors.zinc500,
-          ),
-        ),
-        textDirection: TextDirection.ltr,
-      )..layout();
-      // 与格子行同高，垂直居中
-      final y = cellsTop + i * stride + (stride - textPainter.height) / 2;
-      textPainter.paint(
-        canvas,
-        Offset(
-          (DashboardRequestHeatmap._weekdayLabelWidth - textPainter.width) / 2,
-          y,
-        ),
-      );
+  @override
+  bool shouldRepaint(covariant _HeatmapPainter oldDelegate) {
+    return oldDelegate.chartData != chartData ||
+        oldDelegate.cellSize != cellSize ||
+        oldDelegate.maxRequests != maxRequests;
+  }
+
+  Color _colorFor(int requests) {
+    if (requests == 0) return ShadcnColors.zinc100;
+    final intensity = (requests / maxRequests).clamp(0.0, 1.0);
+    const baseColor = ShadcnColors.warning;
+    if (intensity <= 0.25) {
+      return baseColor.withValues(alpha: 0.25);
+    } else if (intensity <= 0.5) {
+      return baseColor.withValues(alpha: 0.5);
+    } else if (intensity <= 0.75) {
+      return baseColor.withValues(alpha: 0.75);
+    } else {
+      return baseColor;
     }
   }
 
@@ -457,46 +474,30 @@ class _HeatmapPainter extends CustomPainter {
     }
   }
 
-  Color _colorFor(int requests) {
-    if (requests == 0) return ShadcnColors.zinc100;
-    final intensity = (requests / maxRequests).clamp(0.0, 1.0);
-    const baseColor = ShadcnColors.warning;
-    if (intensity <= 0.25) {
-      return baseColor.withValues(alpha: 0.25);
-    } else if (intensity <= 0.5) {
-      return baseColor.withValues(alpha: 0.5);
-    } else if (intensity <= 0.75) {
-      return baseColor.withValues(alpha: 0.75);
-    } else {
-      return baseColor;
+  void _paintWeekdayLabels(Canvas canvas, double cellsTop, double stride) {
+    const weekdays = ['', '一', '', '三', '', '五', ''];
+    for (int i = 0; i < weekdays.length; i++) {
+      final label = weekdays[i];
+      if (label.isEmpty) continue;
+      final textPainter = TextPainter(
+        text: TextSpan(
+          text: label,
+          style: const TextStyle(
+            fontSize: DashboardRequestHeatmap._weekdayLabelFontSize,
+            color: ShadcnColors.zinc500,
+          ),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      // 与格子行同高，垂直居中
+      final y = cellsTop + i * stride + (stride - textPainter.height) / 2;
+      textPainter.paint(
+        canvas,
+        Offset(
+          (DashboardRequestHeatmap._weekdayLabelWidth - textPainter.width) / 2,
+          y,
+        ),
+      );
     }
-  }
-
-  @override
-  bool shouldRepaint(covariant _HeatmapPainter oldDelegate) {
-    return oldDelegate.chartData != chartData ||
-        oldDelegate.cellSize != cellSize ||
-        oldDelegate.maxRequests != maxRequests;
-  }
-}
-
-class _DayData {
-  final DateTime date;
-  final int requests;
-  final bool isToday;
-  final bool isEmpty;
-  final bool isFuture;
-
-  const _DayData({
-    required this.date,
-    required this.requests,
-    required this.isToday,
-    this.isEmpty = false,
-    this.isFuture = false,
-  });
-
-  /// 创建空白占位符（年初/年末）
-  factory _DayData.empty(DateTime date) {
-    return _DayData(date: date, requests: -1, isToday: false, isEmpty: true);
   }
 }

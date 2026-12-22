@@ -36,43 +36,6 @@ class ProxyServerRouter {
 
   bool get hasEnabledEndpoints => _allEndpoints.isNotEmpty;
 
-  /// 为单个代理请求创建独立的路由会话。
-  ///
-  /// 当前端点和退避计数归属单个请求，断路器及失败计数仍按端点共享。
-  ProxyServerRouteSession startRequest() {
-    return ProxyServerRouteSession._(
-      router: this,
-      endpoints: _buildAvailableEndpoints(),
-    );
-  }
-
-  /// 设置端点列表（由外部在端点变更时调用）
-  void setEndpoints(List<EndpointEntity> endpoints) {
-    _allEndpoints = endpoints.where((e) => e.enabled).toList();
-  }
-
-  List<EndpointEntity> _buildAvailableEndpoints() {
-    final endpoints = <EndpointEntity>[];
-    for (final endpoint in _allEndpoints) {
-      final breaker = _circuitBreakerRegistry.getBreaker(endpoint.id);
-      if (breaker.isAvailable) {
-        endpoints.add(endpoint);
-      }
-    }
-    return endpoints;
-  }
-
-  /// 完整响应成功结束后结算，流式响应不能在仅收到响应头时调用。
-  void recordSuccess(EndpointEntity endpoint) {
-    final breaker = _circuitBreakerRegistry.getBreaker(endpoint.id);
-    final wasHalfOpen =
-        breaker.state == ProxyServerCircuitBreakerState.halfOpen;
-    breaker.recordSuccess();
-    if (wasHalfOpen) {
-      _onEndpointRestored?.call(endpoint);
-    }
-  }
-
   /// 记录一次失败（供流式响应中途中断等主循环之外的异步失败路径使用）。
   ///
   /// 与路由会话共享同一个端点断路器。
@@ -86,6 +49,43 @@ class ProxyServerRouter {
       _onEndpointUnavailable?.call(endpoint);
     }
   }
+
+  /// 完整响应成功结束后结算，流式响应不能在仅收到响应头时调用。
+  void recordSuccess(EndpointEntity endpoint) {
+    final breaker = _circuitBreakerRegistry.getBreaker(endpoint.id);
+    final wasHalfOpen =
+        breaker.state == ProxyServerCircuitBreakerState.halfOpen;
+    breaker.recordSuccess();
+    if (wasHalfOpen) {
+      _onEndpointRestored?.call(endpoint);
+    }
+  }
+
+  /// 设置端点列表（由外部在端点变更时调用）
+  void setEndpoints(List<EndpointEntity> endpoints) {
+    _allEndpoints = endpoints.where((e) => e.enabled).toList();
+  }
+
+  /// 为单个代理请求创建独立的路由会话。
+  ///
+  /// 当前端点和退避计数归属单个请求，断路器及失败计数仍按端点共享。
+  ProxyServerRouteSession startRequest() {
+    return ProxyServerRouteSession._(
+      router: this,
+      endpoints: _buildAvailableEndpoints(),
+    );
+  }
+
+  List<EndpointEntity> _buildAvailableEndpoints() {
+    final endpoints = <EndpointEntity>[];
+    for (final endpoint in _allEndpoints) {
+      final breaker = _circuitBreakerRegistry.getBreaker(endpoint.id);
+      if (breaker.isAvailable) {
+        endpoints.add(endpoint);
+      }
+    }
+    return endpoints;
+  }
 }
 
 /// 单个请求的路由会话。
@@ -94,17 +94,18 @@ class ProxyServerRouter {
 /// 同一端点的熔断计数跨会话共享，因此某个请求只尝试少数几次时，
 /// 端点就可能因其他并发请求的失败而熔断。
 class ProxyServerRouteSession {
+  static const int _maxTransientRetries = 2;
   final ProxyServerRouter _router;
-  final List<EndpointEntity> _endpoints;
 
+  final List<EndpointEntity> _endpoints;
   int _currentEndpointIndex = 0;
+
   // 当前端点的普通尝试序号，从 1 开始；透明重试不递增。
   int _currentAttempt = 1;
 
   /// 每端点已用的透明重试次数(endpointId -> count)。
   /// 归属端点、本请求内一次性消耗,断路器打回同端点时不重置 → 防止重试放大。
   final Map<String, int> _transientRetriesUsed = {};
-  static const int _maxTransientRetries = 2;
 
   ProxyServerRouteSession._({
     required ProxyServerRouter router,
@@ -117,52 +118,6 @@ class ProxyServerRouteSession {
       return _endpoints[_currentEndpointIndex];
     }
     return null;
-  }
-
-  /// 当前端点是否可对该错误做透明重试。
-  ///
-  /// 三个条件全部满足才允许:
-  /// 1. 错误是 header 未达的瞬时传输错误;
-  /// 2. 该端点透明重试预算未耗尽;
-  /// 3. 该端点断路器仍为 closed —— 若已被其他并发请求打到 open,或处于
-  ///    halfOpen 探测期,则不透明重试:并发信号比单请求的乐观假设更可信,
-  ///    且 halfOpen 探测必须如实反映成败,不应被透明重试掩盖。
-  bool shouldTransientRetry(EndpointEntity endpoint, Object error) {
-    if (!ProxyServerErrorClassifier.isHeaderNotReceived(error)) return false;
-    final used = _transientRetriesUsed[endpoint.id] ?? 0;
-    if (used >= _maxTransientRetries) return false;
-    final breaker = _router._circuitBreakerRegistry.getBreaker(endpoint.id);
-    return breaker.evaluateState() == ProxyServerCircuitBreakerState.closed;
-  }
-
-  /// 记录一次透明重试消耗。
-  void recordTransientRetry(EndpointEntity endpoint) {
-    _transientRetriesUsed[endpoint.id] =
-        (_transientRetriesUsed[endpoint.id] ?? 0) + 1;
-  }
-
-  /// 读取本请求在 [endpoint] 已用的透明重试次数，用于运行日志。
-  int transientRetriesUsedFor(EndpointEntity endpoint) =>
-      _transientRetriesUsed[endpoint.id] ?? 0;
-
-  /// 显式记录当前端点成功，不推进会话。
-  void recordSuccess() {
-    _router.recordSuccess(currentEndpoint!);
-  }
-
-  /// 显式记录一次普通失败；透明重试和客户端取消不调用此方法。
-  void recordFailure() {
-    final endpoint = currentEndpoint!;
-    final breaker = _router._circuitBreakerRegistry.getBreaker(endpoint.id);
-    breaker.recordFailure();
-    _currentAttempt++;
-    if (breaker.state == ProxyServerCircuitBreakerState.open) {
-      LoggerUtil.instance.w(
-        'Endpoint ${endpoint.name} circuit breaker opened '
-        'after ${_currentAttempt - 1} failed attempts',
-      );
-      _router._onEndpointUnavailable?.call(endpoint);
-    }
   }
 
   /// 在已记录的普通失败后，等待重试或切换到备用端点。
@@ -208,6 +163,52 @@ class ProxyServerRouteSession {
     // 本次已排队的重试仍会发出。失败记录数因此可能超过共享熔断阈值。
     return true;
   }
+
+  /// 显式记录一次普通失败；透明重试和客户端取消不调用此方法。
+  void recordFailure() {
+    final endpoint = currentEndpoint!;
+    final breaker = _router._circuitBreakerRegistry.getBreaker(endpoint.id);
+    breaker.recordFailure();
+    _currentAttempt++;
+    if (breaker.state == ProxyServerCircuitBreakerState.open) {
+      LoggerUtil.instance.w(
+        'Endpoint ${endpoint.name} circuit breaker opened '
+        'after ${_currentAttempt - 1} failed attempts',
+      );
+      _router._onEndpointUnavailable?.call(endpoint);
+    }
+  }
+
+  /// 显式记录当前端点成功，不推进会话。
+  void recordSuccess() {
+    _router.recordSuccess(currentEndpoint!);
+  }
+
+  /// 记录一次透明重试消耗。
+  void recordTransientRetry(EndpointEntity endpoint) {
+    _transientRetriesUsed[endpoint.id] =
+        (_transientRetriesUsed[endpoint.id] ?? 0) + 1;
+  }
+
+  /// 当前端点是否可对该错误做透明重试。
+  ///
+  /// 三个条件全部满足才允许:
+  /// 1. 错误是 header 未达的瞬时传输错误;
+  /// 2. 该端点透明重试预算未耗尽;
+  /// 3. 该端点断路器仍为 closed —— 若已被其他并发请求打到 open,或处于
+  ///    halfOpen 探测期,则不透明重试:并发信号比单请求的乐观假设更可信,
+  ///    且 halfOpen 探测必须如实反映成败,不应被透明重试掩盖。
+  bool shouldTransientRetry(EndpointEntity endpoint, Object error) {
+    if (!ProxyServerErrorClassifier.isHeaderNotReceived(error)) return false;
+    final used = _transientRetriesUsed[endpoint.id] ?? 0;
+    if (used >= _maxTransientRetries) return false;
+    final breaker = _router._circuitBreakerRegistry.getBreaker(endpoint.id);
+    return breaker.evaluateState() == ProxyServerCircuitBreakerState.closed;
+  }
+
+  /// 读取本请求在 [endpoint] 已用的透明重试次数，用于运行日志。
+  int transientRetriesUsedFor(EndpointEntity endpoint) =>
+      _transientRetriesUsed[endpoint.id] ?? 0;
 
   void _moveToNextEndpoint() {
     _currentEndpointIndex++;

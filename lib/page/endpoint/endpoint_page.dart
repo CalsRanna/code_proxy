@@ -1,10 +1,10 @@
 import 'package:code_proxy/model/endpoint_entity.dart';
 import 'package:code_proxy/page/endpoint/endpoint_card.dart';
+import 'package:code_proxy/page/endpoint/endpoint_form_dialog.dart';
 import 'package:code_proxy/theme/shadcn_spacing.dart';
 import 'package:code_proxy/view_model/endpoint_view_model.dart';
 import 'package:code_proxy/widget/empty_state.dart';
 import 'package:code_proxy/widget/page_header.dart';
-import 'package:code_proxy/page/endpoint/endpoint_form_dialog.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_reorderable_grid_view/widgets/widgets.dart';
 import 'package:get_it/get_it.dart';
@@ -24,12 +24,6 @@ class _EndpointPageState extends State<EndpointPage> {
   /// 排序包需要通过 GridView 的 GlobalKey 做拖拽到边缘时的自动滚动。
   final _gridKey = GlobalKey();
   final _scrollController = ScrollController();
-
-  @override
-  void dispose() {
-    _scrollController.dispose();
-    super.dispose();
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -59,6 +53,26 @@ class _EndpointPageState extends State<EndpointPage> {
         ],
       );
     });
+  }
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  Widget _buildCard(EndpointEntity endpoint, int index) {
+    return EndpointCard(
+      key: ValueKey(endpoint.id),
+      index: index,
+      endpoint: endpoint,
+      isForbidden: viewModel.forbiddenEndpointIds.contains(endpoint.id),
+      onEdit: () => _showEditEndpointDialog(context, endpoint),
+      onClone: () => _showCloneEndpointDialog(context, endpoint),
+      onDelete: () => _showDeleteDialog(context, endpoint),
+      onResetCircuitBreaker: () => viewModel.resetCircuitBreaker(endpoint.id),
+      onToggleEnabled: (value) => viewModel.toggleEnabled(endpoint.id),
+    );
   }
 
   Widget _buildEmptyState() {
@@ -105,40 +119,14 @@ class _EndpointPageState extends State<EndpointPage> {
     );
   }
 
-  Widget _buildCard(EndpointEntity endpoint, int index) {
-    return EndpointCard(
-      key: ValueKey(endpoint.id),
-      index: index,
-      endpoint: endpoint,
-      isForbidden: viewModel.forbiddenEndpointIds.contains(endpoint.id),
-      onEdit: () => _showEditEndpointDialog(context, endpoint),
-      onClone: () => _showCloneEndpointDialog(context, endpoint),
-      onDelete: () => _showDeleteDialog(context, endpoint),
-      onResetCircuitBreaker: () => viewModel.resetCircuitBreaker(endpoint.id),
-      onToggleEnabled: (value) => viewModel.toggleEnabled(endpoint.id),
-    );
-  }
-
   void _showAddEndpointDialog(BuildContext context) {
     _showEndpointDialog(context, null);
-  }
-
-  void _showEditEndpointDialog(BuildContext context, EndpointEntity endpoint) {
-    _showEndpointDialog(context, endpoint);
   }
 
   void _showCloneEndpointDialog(BuildContext context, EndpointEntity endpoint) {
     // 创建一个克隆的端点实体，id为空字符串表示新建，名称添加"副本"后缀
     final clonedEndpoint = endpoint.clone(name: '${endpoint.name} (副本)');
     _showEndpointDialog(context, clonedEndpoint);
-  }
-
-  void _showEndpointDialog(BuildContext context, EndpointEntity? endpoint) {
-    showShadDialog(
-      context: context,
-      builder: (context) =>
-          EndpointFormDialog(endpoint: endpoint, viewModel: viewModel),
-    );
   }
 
   void _showDeleteDialog(BuildContext context, EndpointEntity endpoint) {
@@ -164,6 +152,18 @@ class _EndpointPageState extends State<EndpointPage> {
           ),
         ],
       ),
+    );
+  }
+
+  void _showEditEndpointDialog(BuildContext context, EndpointEntity endpoint) {
+    _showEndpointDialog(context, endpoint);
+  }
+
+  void _showEndpointDialog(BuildContext context, EndpointEntity? endpoint) {
+    showShadDialog(
+      context: context,
+      builder: (context) =>
+          EndpointFormDialog(endpoint: endpoint, viewModel: viewModel),
     );
   }
 }

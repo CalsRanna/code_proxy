@@ -10,6 +10,11 @@ import 'package:code_proxy/service/request_log_factory.dart';
 import 'package:code_proxy/util/logger_util.dart';
 
 class ProxyRequestLogService {
+  final RequestLogRepository _repository;
+
+  final ProxyAuditService _audit;
+  final RequestLogFactory _logFactory;
+  final _changes = StreamController<void>.broadcast();
   ProxyRequestLogService({
     required RequestLogRepository repository,
     required ProxyAuditService audit,
@@ -18,15 +23,9 @@ class ProxyRequestLogService {
        _audit = audit,
        _logFactory = logFactory;
 
-  final RequestLogRepository _repository;
-  final ProxyAuditService _audit;
-  final RequestLogFactory _logFactory;
-  final _changes = StreamController<void>.broadcast();
-
   Stream<void> get changes => _changes.stream;
 
-  /// 创建一次流式响应正文的写入器。
-  ProxyAuditBodyWriter startAuditBodyWriter() => _audit.startBodyWriter();
+  Future<void> dispose() => _changes.close();
 
   Future<void> record(
     EndpointEntity endpoint,
@@ -67,5 +66,6 @@ class ProxyRequestLogService {
     }
   }
 
-  Future<void> dispose() => _changes.close();
+  /// 创建一次流式响应正文的写入器。
+  ProxyAuditBodyWriter startAuditBodyWriter() => _audit.startBodyWriter();
 }

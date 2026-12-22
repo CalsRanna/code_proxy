@@ -13,22 +13,6 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 import '../../support/memory_preferences.dart';
 import '../../support/setting_view_model_factory.dart';
 
-class _Proxy extends Fake implements ProxyServerController {}
-
-class _Pricing extends Fake implements ModelPricingService {
-  @override
-  List<ModelPricingEntity> get pricingModels => const [
-    ModelPricingEntity(
-      modelId: 'claude-test',
-      provider: 'anthropic',
-      inputPrice: 3,
-      outputPrice: 15,
-      cacheWritePrice: 3.75,
-      cacheReadPrice: 0.3,
-    ),
-  ];
-}
-
 void main() {
   testWidgets('标签切换共用设置状态，客户端接入和定价详情保持可用', (tester) async {
     tester.view.physicalSize = const Size(1280, 1000);
@@ -129,3 +113,19 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 }
+
+class _Pricing extends Fake implements ModelPricingService {
+  @override
+  List<ModelPricingEntity> get pricingModels => const [
+    ModelPricingEntity(
+      modelId: 'claude-test',
+      provider: 'anthropic',
+      inputPrice: 3,
+      outputPrice: 15,
+      cacheWritePrice: 3.75,
+      cacheReadPrice: 0.3,
+    ),
+  ];
+}
+
+class _Proxy extends Fake implements ProxyServerController {}

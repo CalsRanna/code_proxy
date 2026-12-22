@@ -9,6 +9,35 @@ import 'package:code_proxy/util/logger_util.dart';
 import 'package:signals/signals.dart';
 
 class DashboardViewModel {
+  /// 数据新鲜度窗口。
+  ///
+  /// 每次切入概览页都会触发 initSignals()。聚合查询已移到后台 isolate
+  /// （见 DashboardStatsLoader）不再阻塞 UI，但每次切入都重跑一遍聚合
+  /// 并重建整页图表仍是浪费。统计只会在代理产生新请求时变化，因此用
+  /// 「新鲜度 + dirty」双条件：无新请求的频繁切换直接复用上次结果，
+  /// 零查询、零重建。
+  static const _freshThreshold = Duration(seconds: 60);
+
+  final Database _database;
+  final DashboardStatsLoader _statsLoader;
+  final ModelPricingService _pricing;
+  late final StreamSubscription<void> _subscription;
+
+  final dailyHeatmapRequests = signal<Map<String, int>>({});
+
+  final dailyRequests = signal<Map<String, int>>({});
+  final modelDateTokenUsage =
+      signal<Map<String, Map<String, Map<String, int>>>>({});
+  final dailyCost = signal<Map<String, double>>({});
+  final totalCost = signal<double>(0.0);
+  final overviewStats = signal<DashboardOverviewStats>(
+    const DashboardOverviewStats(messages: 0, totalTokens: 0, activeDays: 0),
+  );
+  DateTime? _lastLoadedAt;
+
+  bool _dirty = false;
+
+  bool _loading = false;
   DashboardViewModel({
     required Database database,
     required DashboardStatsLoader statsLoader,
@@ -19,41 +48,7 @@ class DashboardViewModel {
        _pricing = pricing {
     _subscription = logChanges.listen((_) => markDirty());
   }
-
-  final Database _database;
-  final DashboardStatsLoader _statsLoader;
-  final ModelPricingService _pricing;
-  late final StreamSubscription<void> _subscription;
-
   void dispose() => _subscription.cancel();
-
-  final dailyHeatmapRequests = signal<Map<String, int>>({});
-  final dailyRequests = signal<Map<String, int>>({});
-  final modelDateTokenUsage =
-      signal<Map<String, Map<String, Map<String, int>>>>({});
-  final dailyCost = signal<Map<String, double>>({});
-  final totalCost = signal<double>(0.0);
-  final overviewStats = signal<DashboardOverviewStats>(
-    const DashboardOverviewStats(messages: 0, totalTokens: 0, activeDays: 0),
-  );
-
-  /// 数据新鲜度窗口。
-  ///
-  /// 每次切入概览页都会触发 initSignals()。聚合查询已移到后台 isolate
-  /// （见 DashboardStatsLoader）不再阻塞 UI，但每次切入都重跑一遍聚合
-  /// 并重建整页图表仍是浪费。统计只会在代理产生新请求时变化，因此用
-  /// 「新鲜度 + dirty」双条件：无新请求的频繁切换直接复用上次结果，
-  /// 零查询、零重建。
-  static const _freshThreshold = Duration(seconds: 60);
-
-  DateTime? _lastLoadedAt;
-  bool _dirty = false;
-  bool _loading = false;
-
-  /// 代理每完成一次请求后调用，标记下次进入概览页时重新聚合。
-  void markDirty() {
-    _dirty = true;
-  }
 
   Future<void> initSignals() async {
     if (_loading) return;
@@ -75,6 +70,21 @@ class DashboardViewModel {
     } finally {
       _loading = false;
     }
+  }
+
+  /// 代理每完成一次请求后调用，标记下次进入概览页时重新聚合。
+  void markDirty() {
+    _dirty = true;
+  }
+
+  double _cost(ModelPricingService pricingService, ModelDateTokenStat stat) {
+    return pricingService.calculateCost(
+      model: stat.model,
+      inputTokens: stat.input,
+      outputTokens: stat.output,
+      cacheCreationTokens: stat.cacheCreation,
+      cacheReadTokens: stat.cacheRead,
+    );
   }
 
   Future<bool> _loadStats() async {
@@ -147,15 +157,5 @@ class DashboardViewModel {
       total += _cost(pricingService, stat);
     }
     return total;
-  }
-
-  double _cost(ModelPricingService pricingService, ModelDateTokenStat stat) {
-    return pricingService.calculateCost(
-      model: stat.model,
-      inputTokens: stat.input,
-      outputTokens: stat.output,
-      cacheCreationTokens: stat.cacheCreation,
-      cacheReadTokens: stat.cacheRead,
-    );
   }
 }

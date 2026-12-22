@@ -13,6 +13,10 @@ import 'package:yaml/yaml.dart';
 
 /// Athena 的连接参数与默认模型由代理维护，其余用户配置按原值保留。
 class AthenaSettingService {
+  final String _rootDirectory;
+
+  final DefaultModelConfig Function() _readModelConfig;
+  final ModelPricingEntity? Function(String) _getPricing;
   AthenaSettingService({
     String? rootDirectory,
     DefaultModelConfig Function()? readModelConfig,
@@ -23,10 +27,6 @@ class AthenaSettingService {
        _readModelConfig =
            readModelConfig ?? (() => DefaultModelConfigService.instance.config),
        _getPricing = getPricing ?? ModelPricingService.instance.getPricing;
-
-  final String _rootDirectory;
-  final DefaultModelConfig Function() _readModelConfig;
-  final ModelPricingEntity? Function(String) _getPricing;
 
   String get settingsPath =>
       p.join(_rootDirectory, 'providers', 'code-proxy.yaml');
@@ -67,6 +67,35 @@ class AthenaSettingService {
       await lock.close();
     }
   });
+
+  Map<String, dynamic> _buildModel(
+    String id,
+    String modelId,
+    Map<String, dynamic> existing,
+    String now,
+  ) {
+    final changed = existing['modelId'] != modelId;
+    final contextWindow = _getPricing(modelId)?.contextWindow;
+    return {
+      ...existing,
+      'id': id,
+      // 展示名由模型 ID 派生（与 /v1/models 的 display_name 同源）；
+      // 每次同步覆盖，Athena 里手动改过的展示名不会保留。
+      'name': modelDisplayName(modelId),
+      'modelId': modelId,
+      // 更换默认模型时旧的能力元数据不再可信；未知上下文用 Athena 的 0 约定。
+      'contextWindow':
+          contextWindow ?? (changed ? 0 : existing['contextWindow'] ?? 0),
+      // 这些是代理的族入口，实际模型由端点映射决定。Athena 依此显示
+      // 推理强度与图片输入；每次同步纠正旧版生成的 false，不能按展示名关闭。
+      'reasoning': true,
+      'vision': true,
+      if (changed) ...{'outputLimit': 0, 'inputPrice': '', 'outputPrice': ''},
+      'isPreset': false,
+      'createdAt': existing['createdAt'] ?? now,
+      'updatedAt': now,
+    };
+  }
 
   Future<void> _update({required String authToken, required int port}) async {
     final file = File(settingsPath);
@@ -122,35 +151,6 @@ class AthenaSettingService {
     final yaml = StringBuffer();
     _encodeYaml(yaml, settings, 0);
     await ProxySettingsFile.write(file, utf8.encode(yaml.toString()));
-  }
-
-  Map<String, dynamic> _buildModel(
-    String id,
-    String modelId,
-    Map<String, dynamic> existing,
-    String now,
-  ) {
-    final changed = existing['modelId'] != modelId;
-    final contextWindow = _getPricing(modelId)?.contextWindow;
-    return {
-      ...existing,
-      'id': id,
-      // 展示名由模型 ID 派生（与 /v1/models 的 display_name 同源）；
-      // 每次同步覆盖，Athena 里手动改过的展示名不会保留。
-      'name': modelDisplayName(modelId),
-      'modelId': modelId,
-      // 更换默认模型时旧的能力元数据不再可信；未知上下文用 Athena 的 0 约定。
-      'contextWindow':
-          contextWindow ?? (changed ? 0 : existing['contextWindow'] ?? 0),
-      // 这些是代理的族入口，实际模型由端点映射决定。Athena 依此显示
-      // 推理强度与图片输入；每次同步纠正旧版生成的 false，不能按展示名关闭。
-      'reasoning': true,
-      'vision': true,
-      if (changed) ...{'outputLimit': 0, 'inputPrice': '', 'outputPrice': ''},
-      'isPreset': false,
-      'createdAt': existing['createdAt'] ?? now,
-      'updatedAt': now,
-    };
   }
 
   // JSON 引号也是 YAML 的双引号标量，避免冒号、换行或布尔字样改变值类型。

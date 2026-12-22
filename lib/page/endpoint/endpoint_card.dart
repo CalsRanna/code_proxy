@@ -4,6 +4,18 @@ import 'package:code_proxy/theme/shadcn_spacing.dart';
 import 'package:flutter/material.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
+/// 协议格式徽章文案，与端点表单里的选项文案保持一致。
+String _apiFormatLabel(EndpointApiFormat format) {
+  switch (format) {
+    case EndpointApiFormat.anthropic:
+      return 'Anthropic';
+    case EndpointApiFormat.openaiChat:
+      return 'Chat Completions';
+    case EndpointApiFormat.openaiResponses:
+      return 'Responses';
+  }
+}
+
 /// 端点卡片（网格单元）。
 ///
 /// 纵向三段式：标题行（名称、优先级）、徽章行、底行（地址与启用开关）。
@@ -157,17 +169,5 @@ class EndpointCard extends StatelessWidget {
         style: Theme.of(context).textTheme.bodySmall,
       ),
     );
-  }
-}
-
-/// 协议格式徽章文案，与端点表单里的选项文案保持一致。
-String _apiFormatLabel(EndpointApiFormat format) {
-  switch (format) {
-    case EndpointApiFormat.anthropic:
-      return 'Anthropic';
-    case EndpointApiFormat.openaiChat:
-      return 'Chat Completions';
-    case EndpointApiFormat.openaiResponses:
-      return 'Responses';
   }
 }

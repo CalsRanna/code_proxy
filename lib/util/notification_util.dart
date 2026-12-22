@@ -5,12 +5,12 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
 class NotificationUtil {
   static final instance = NotificationUtil._();
-  NotificationUtil._();
-
   final FlutterLocalNotificationsPlugin _plugin =
       FlutterLocalNotificationsPlugin();
+
   bool _initialized = false;
   int _nextId = 0; // 自增 id，避免连续通知互相覆盖
+  NotificationUtil._();
 
   /// 初始化通知服务
   Future<void> ensureInitialized() async {
@@ -39,17 +39,14 @@ class NotificationUtil {
     }
   }
 
-  /// 点击通知时打开主窗口（全局回调）
-  void _onNotificationResponse(NotificationResponse response) {
-    WindowUtil.instance.show();
-  }
-
-  /// 显示故障转移通知
-  Future<void> showFailoverNotification({required String toEndpoint}) async {
+  Future<void> showAthenaSyncFailedNotification() async {
     final enabled = await SharedPreferenceUtil.instance
         .getNotificationEnabled();
     if (!enabled) return;
-    _showNotification(title: '端点故障转移', body: '切换到 $toEndpoint 端点');
+    await _showNotification(
+      title: 'Athena 配置同步失败',
+      body: '代理已启动，请检查 Athena 配置文件的格式和写入权限后重试。',
+    );
   }
 
   /// 显示端点恢复通知
@@ -62,14 +59,12 @@ class NotificationUtil {
     _showNotification(title: '端点已恢复', body: '$endpointName 端点已恢复');
   }
 
-  Future<void> showAthenaSyncFailedNotification() async {
+  /// 显示故障转移通知
+  Future<void> showFailoverNotification({required String toEndpoint}) async {
     final enabled = await SharedPreferenceUtil.instance
         .getNotificationEnabled();
     if (!enabled) return;
-    await _showNotification(
-      title: 'Athena 配置同步失败',
-      body: '代理已启动，请检查 Athena 配置文件的格式和写入权限后重试。',
-    );
+    _showNotification(title: '端点故障转移', body: '切换到 $toEndpoint 端点');
   }
 
   Future<void> showPiSyncFailedNotification() async {
@@ -90,6 +85,11 @@ class NotificationUtil {
       title: 'Raycast Agent 配置同步失败',
       body: '代理已启动，请检查 Raycast Agents 的 harness.json 格式和写入权限后重试。',
     );
+  }
+
+  /// 点击通知时打开主窗口（全局回调）
+  void _onNotificationResponse(NotificationResponse response) {
+    WindowUtil.instance.show();
   }
 
   Future<void> _showNotification({

@@ -17,23 +17,6 @@ import 'upstream_stream_aborted_exception.dart';
 class AnthropicResponseProcessor {
   const AnthropicResponseProcessor();
 
-  /// 压缩流解码器：响应模型伪装开启时把上游压缩流先解码为 identity。
-  ///
-  /// 仅支持 gzip/deflate（请求侧 accept-encoding 白名单内），其他编码返回
-  /// null 表示维持原样透传（跳过伪装）。
-  static StreamTransformer<List<int>, List<int>>? _streamContentDecoder(
-    String? normalizedEncoding,
-  ) {
-    switch (normalizedEncoding) {
-      case 'gzip':
-        return gzip.decoder;
-      case 'deflate':
-        return zlib.decoder;
-      default:
-        return null;
-    }
-  }
-
   bool isStream(Map<String, String> headers) {
     final contentType = headers['content-type'] ?? '';
     return contentType.contains('text/event-stream') ||
@@ -109,18 +92,6 @@ class AnthropicResponseProcessor {
       headers: responseHeaders,
       body: bodyToSend,
     );
-  }
-
-  /// 从已解析的响应 JSON 中取 usage；没有 usage 对象时返回 null。
-  static Map<String, int?>? _usageFromJson(Map<String, dynamic> json) {
-    final usage = json['usage'];
-    if (usage is! Map<String, dynamic>) return null;
-    return {
-      'input': usage['input_tokens'] as int?,
-      'output': usage['output_tokens'] as int?,
-      'cache_creation': usage['cache_creation_input_tokens'] as int?,
-      'cache_read': usage['cache_read_input_tokens'] as int?,
-    };
   }
 
   shelf.Response processStreamResponse(
@@ -345,5 +316,34 @@ class AnthropicResponseProcessor {
       headers: responseHeaders,
       body: transformedStream,
     );
+  }
+
+  /// 压缩流解码器：响应模型伪装开启时把上游压缩流先解码为 identity。
+  ///
+  /// 仅支持 gzip/deflate（请求侧 accept-encoding 白名单内），其他编码返回
+  /// null 表示维持原样透传（跳过伪装）。
+  static StreamTransformer<List<int>, List<int>>? _streamContentDecoder(
+    String? normalizedEncoding,
+  ) {
+    switch (normalizedEncoding) {
+      case 'gzip':
+        return gzip.decoder;
+      case 'deflate':
+        return zlib.decoder;
+      default:
+        return null;
+    }
+  }
+
+  /// 从已解析的响应 JSON 中取 usage；没有 usage 对象时返回 null。
+  static Map<String, int?>? _usageFromJson(Map<String, dynamic> json) {
+    final usage = json['usage'];
+    if (usage is! Map<String, dynamic>) return null;
+    return {
+      'input': usage['input_tokens'] as int?,
+      'output': usage['output_tokens'] as int?,
+      'cache_creation': usage['cache_creation_input_tokens'] as int?,
+      'cache_read': usage['cache_read_input_tokens'] as int?,
+    };
   }
 }

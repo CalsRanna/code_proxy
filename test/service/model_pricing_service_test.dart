@@ -3,9 +3,6 @@ import 'package:code_proxy/model/normalized_token_usage.dart';
 import 'package:code_proxy/service/model_pricing_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-/// 生成 "YYYY-MM-DD" 日期字符串。
-String _dateStr(DateTime d) => d.toIso8601String().substring(0, 10);
-
 void main() {
   test('归一化精确匹配优先于变体，且不依赖插入顺序', () {
     const main = ModelPricingEntity(
@@ -212,3 +209,6 @@ void main() {
     });
   });
 }
+
+/// 生成 "YYYY-MM-DD" 日期字符串。
+String _dateStr(DateTime d) => d.toIso8601String().substring(0, 10);

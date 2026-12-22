@@ -7,19 +7,6 @@ import 'package:code_proxy/util/shared_preference_util.dart';
 import 'package:path/path.dart';
 
 class ClaudeCodeSettingService {
-  ClaudeCodeSettingService({String? settingsPath})
-    : _settingsPath =
-          settingsPath ??
-          join(
-            PathUtil.instance.getHomeDirectory(),
-            '.claude',
-            'settings.json',
-          );
-
-  final String _settingsPath;
-
-  List<String> get managedFilePaths => [_settingsPath];
-
   /// 已停用的哨兵 env 键(2026-09 前写入):
   /// - 值=变量名自身(最早形态)→ 删除,入口已统一为模型发现
   /// - 值=claude-*-proxy(2026-09 哨兵方案形态)→ 删除,哨兵已整体退役
@@ -55,6 +42,19 @@ class ClaudeCodeSettingService {
       'CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY';
 
   static const _disableDeepLinkKey = 'disableDeepLinkRegistration';
+
+  final String _settingsPath;
+
+  ClaudeCodeSettingService({String? settingsPath})
+    : _settingsPath =
+          settingsPath ??
+          join(
+            PathUtil.instance.getHomeDirectory(),
+            '.claude',
+            'settings.json',
+          );
+
+  List<String> get managedFilePaths => [_settingsPath];
 
   Future<bool> readDeepLinkRegistration() =>
       ProxySettingsFile.serialized(() async {

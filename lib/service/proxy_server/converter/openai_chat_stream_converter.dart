@@ -55,11 +55,19 @@ class OpenAiChatSseStreamConverter implements OpenAiSseConverter {
 
   OpenAiChatSseStreamConverter({this.originalModel});
 
-  /// 构造时立即产出的头部事件：message_start + ping。
-  ///
-  /// 与官方 Anthropic API 行为一致：message_start 在首字节就返回。
   @override
-  List<int> initialEvents() => _writer.initialEvents(originalModel);
+  Object? get error => null;
+
+  /// 最终 token 用量（供日志与统计），无 usage 数据时字段为 null。
+  @override
+  Map<String, int?> get finalUsage => _writer.finalUsage;
+
+  @override
+  bool get hasContentDelta => _writer.hasContentDelta;
+
+  /// 是否收到过完成信号（[DONE] 或任意 finish_reason chunk）。
+  @override
+  bool get isComplete => _done || _receivedFinishReason;
 
   /// 处理一个上游字节块，返回转换后的 Anthropic SSE 字节。
   @override
@@ -85,23 +93,21 @@ class OpenAiChatSseStreamConverter implements OpenAiSseConverter {
   @override
   List<int> handleError(Object error) => _writer.handleError(error);
 
-  /// 最终 token 用量（供日志与统计），无 usage 数据时字段为 null。
+  /// 构造时立即产出的头部事件：message_start + ping。
+  ///
+  /// 与官方 Anthropic API 行为一致：message_start 在首字节就返回。
   @override
-  Map<String, int?> get finalUsage => _writer.finalUsage;
-
-  /// 是否收到过完成信号（[DONE] 或任意 finish_reason chunk）。
-  @override
-  bool get isComplete => _done || _receivedFinishReason;
-
-  @override
-  Object? get error => null;
-
-  @override
-  bool get hasContentDelta => _writer.hasContentDelta;
+  List<int> initialEvents() => _writer.initialEvents(originalModel);
 
   /// 取走当前累计的输出并清空缓冲。
   @override
   List<int> takeOutput() => _writer.takeOutput();
+
+  List<int> _finishSequence() {
+    if (_writer.finished) return const [];
+    _writer.finish(_stopReason, _tools.values);
+    return takeOutput();
+  }
 
   void _processLine(String rawLine) {
     var line = rawLine.trimRight();
@@ -197,12 +203,6 @@ class OpenAiChatSseStreamConverter implements OpenAiSseConverter {
         });
       }
     }
-  }
-
-  List<int> _finishSequence() {
-    if (_writer.finished) return const [];
-    _writer.finish(_stopReason, _tools.values);
-    return takeOutput();
   }
 
   void _updateUsage(Map usage) {

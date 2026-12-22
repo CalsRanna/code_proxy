@@ -17,8 +17,13 @@ import 'package:code_proxy/service/proxy_server/response/sse_text_line_buffer.da
 /// 即使没有改写也不能把原始字节放过去，否则该行会在补全后被重发一次。同理，
 /// 上一次扣住的尾行由本段补全时也必须走返回值——原始字节不含它的前缀。
 class AnthropicSseReader {
-  /// [spoofedModel] 非空时启用响应模型伪装：message_start 的 model 换成它。
-  AnthropicSseReader({String? spoofedModel}) : _spoofedModel = spoofedModel;
+  /// `data:` 行匹配：前导空白 + `data:` + 间隔 + payload + 可选行尾 CR。
+  ///
+  /// 用 `[\s\S]*?` 而非 `.`：ECMAScript 的 `.` 不匹配 CR，若用 `.`，
+  /// CRLF 流的所有 data 行都匹配不上，模型伪装会静默失效。
+  static final RegExp _dataLinePattern = RegExp(
+    r'^(\s*data:)(\s*)([\s\S]*?)(\r?)$',
+  );
 
   final String? _spoofedModel;
   final SseTextLineBuffer _lineBuffer = SseTextLineBuffer();
@@ -37,15 +42,8 @@ class AnthropicSseReader {
   int? _cacheCreationTokens;
   int? _cacheReadTokens;
 
-  /// 是否已收到 Anthropic 的流完成信号（`message_stop`）。
-  bool get sawCompletionSignal => _sawCompletionSignal;
-
-  /// 是否已收到首个内容 delta（任意类型的 `content_block_delta`）。
-  ///
-  /// 流式处理器在喂入每个 chunk 后检查，首次翻转的时刻即首字用时的终点。
-  /// message_start / content_block_start / ping 不算内容：它们在上游开始
-  /// 生成前就会到达，按它们计时只能得到接近 TTFB 的常量。
-  bool get sawContentDelta => _sawContentDelta;
+  /// [spoofedModel] 非空时启用响应模型伪装：message_start 的 model 换成它。
+  AnthropicSseReader({String? spoofedModel}) : _spoofedModel = spoofedModel;
 
   /// 是否解析到过任何 usage 字段。
   ///
@@ -57,6 +55,16 @@ class AnthropicSseReader {
       _cacheCreationTokens != null ||
       _cacheReadTokens != null;
 
+  /// 是否已收到 Anthropic 的流完成信号（`message_stop`）。
+  bool get sawCompletionSignal => _sawCompletionSignal;
+
+  /// 是否已收到首个内容 delta（任意类型的 `content_block_delta`）。
+  ///
+  /// 流式处理器在喂入每个 chunk 后检查，首次翻转的时刻即首字用时的终点。
+  /// message_start / content_block_start / ping 不算内容：它们在上游开始
+  /// 生成前就会到达，按它们计时只能得到接近 TTFB 的常量。
+  bool get sawContentDelta => _sawContentDelta;
+
   /// 累积到当前为止的 usage。
   Map<String, int?> get usage => {
     'input': _inputTokens,
@@ -64,13 +72,6 @@ class AnthropicSseReader {
     'cache_creation': _cacheCreationTokens,
     'cache_read': _cacheReadTokens,
   };
-
-  /// 一次性消费整段 SSE 文本并收尾，返回其中的 usage；没有则返回 null。
-  static Map<String, int?>? scanUsage(String text) {
-    final reader = AnthropicSseReader()..add(text);
-    reader.flush();
-    return reader.hasUsage ? reader.usage : null;
-  }
 
   /// 喂入一段已解码文本；返回应转发的文本，null 表示可原样转发原始字节。
   String? add(String text) {
@@ -109,6 +110,16 @@ class AnthropicSseReader {
     final parsed = _parseLine(remainder);
     if (_spoofedModel == null) return '';
     return _rewriteLine(remainder, parsed);
+  }
+
+  void _accumulate(Map<String, dynamic> usage) {
+    _inputTokens = (usage['input_tokens'] as int?) ?? _inputTokens;
+    final output = usage['output_tokens'] as int?;
+    if (output != null) _outputTokens = output;
+    _cacheCreationTokens =
+        (usage['cache_creation_input_tokens'] as int?) ?? _cacheCreationTokens;
+    _cacheReadTokens =
+        (usage['cache_read_input_tokens'] as int?) ?? _cacheReadTokens;
   }
 
   /// 解析一行并更新流状态，返回解析出的 JSON 对象；非 JSON 行返回 null。
@@ -169,21 +180,10 @@ class AnthropicSseReader {
     return '${match.group(1)}${match.group(2)}${jsonEncode(parsed)}${match.group(4)}';
   }
 
-  void _accumulate(Map<String, dynamic> usage) {
-    _inputTokens = (usage['input_tokens'] as int?) ?? _inputTokens;
-    final output = usage['output_tokens'] as int?;
-    if (output != null) _outputTokens = output;
-    _cacheCreationTokens =
-        (usage['cache_creation_input_tokens'] as int?) ?? _cacheCreationTokens;
-    _cacheReadTokens =
-        (usage['cache_read_input_tokens'] as int?) ?? _cacheReadTokens;
+  /// 一次性消费整段 SSE 文本并收尾，返回其中的 usage；没有则返回 null。
+  static Map<String, int?>? scanUsage(String text) {
+    final reader = AnthropicSseReader()..add(text);
+    reader.flush();
+    return reader.hasUsage ? reader.usage : null;
   }
-
-  /// `data:` 行匹配：前导空白 + `data:` + 间隔 + payload + 可选行尾 CR。
-  ///
-  /// 用 `[\s\S]*?` 而非 `.`：ECMAScript 的 `.` 不匹配 CR，若用 `.`，
-  /// CRLF 流的所有 data 行都匹配不上，模型伪装会静默失效。
-  static final RegExp _dataLinePattern = RegExp(
-    r'^(\s*data:)(\s*)([\s\S]*?)(\r?)$',
-  );
 }

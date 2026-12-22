@@ -15,43 +15,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../support/memory_preferences.dart';
 
-class _CodeSettings extends Fake implements ClaudeCodeSettingService {
-  _CodeSettings(this.file);
-  final File file;
-  @override
-  List<String> get managedFilePaths => [file.path];
-  @override
-  Future<void> updateProxySetting({
-    String? authToken,
-    int? port,
-    bool? backgroundDataCollection,
-  }) async {
-    await file.writeAsString('$authToken:$port');
-  }
-}
-
-class _DesktopSettings extends Fake implements ClaudeDesktopSettingService {
-  _DesktopSettings(this.file);
-  final File file;
-  bool fail = false;
-  Completer<void>? barrier;
-  final entered = Completer<void>();
-  @override
-  List<String> get managedFilePaths => [file.path];
-  @override
-  Future<void> updateProxySetting({
-    String? authToken,
-    int? port,
-    bool? backgroundDataCollection,
-    bool? autoModeServerChecks,
-  }) async {
-    await file.writeAsString('$authToken:$port');
-    if (!entered.isCompleted) entered.complete();
-    await barrier?.future;
-    if (fail) throw StateError('desktop write failed');
-  }
-}
-
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   SharedPreferences.setMockInitialValues({});
@@ -373,6 +336,43 @@ void main() {
     expect(error, contains('Claude Code 配置同步失败'));
     expect(error, isNot(contains('cp-secret')));
   });
+}
+
+class _CodeSettings extends Fake implements ClaudeCodeSettingService {
+  final File file;
+  _CodeSettings(this.file);
+  @override
+  List<String> get managedFilePaths => [file.path];
+  @override
+  Future<void> updateProxySetting({
+    String? authToken,
+    int? port,
+    bool? backgroundDataCollection,
+  }) async {
+    await file.writeAsString('$authToken:$port');
+  }
+}
+
+class _DesktopSettings extends Fake implements ClaudeDesktopSettingService {
+  final File file;
+  bool fail = false;
+  Completer<void>? barrier;
+  final entered = Completer<void>();
+  _DesktopSettings(this.file);
+  @override
+  List<String> get managedFilePaths => [file.path];
+  @override
+  Future<void> updateProxySetting({
+    String? authToken,
+    int? port,
+    bool? backgroundDataCollection,
+    bool? autoModeServerChecks,
+  }) async {
+    await file.writeAsString('$authToken:$port');
+    if (!entered.isCompleted) entered.complete();
+    await barrier?.future;
+    if (fail) throw StateError('desktop write failed');
+  }
 }
 
 class _FailingCodeSettings extends Fake implements ClaudeCodeSettingService {

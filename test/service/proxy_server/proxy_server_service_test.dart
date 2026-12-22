@@ -8,6 +8,7 @@ import 'package:code_proxy/service/proxy_server/proxy_server_response.dart';
 import 'package:code_proxy/service/proxy_server/proxy_server_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
+
 import '../../support/authenticated_http_client.dart';
 
 void main() {

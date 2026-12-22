@@ -14,23 +14,13 @@ import 'package:path/path.dart' as p;
 /// 自己的 `settings.claudeApiKeyBaseUrl`。API key 存放在受保护存储中，
 /// 本服务不触碰，由用户在 Raycast 设置里粘贴本地令牌一次。
 class RaycastAgentSettingService {
-  RaycastAgentSettingService({String? rootDirectory})
-    : _rootDirectory = rootDirectory ?? _defaultRootDirectory();
-
   static const settingsFileName = 'harness.json';
-  static const baseUrlSettingKey = 'claudeApiKeyBaseUrl';
 
+  static const baseUrlSettingKey = 'claudeApiKeyBaseUrl';
   final String? _rootDirectory;
 
-  static String? _defaultRootDirectory() {
-    if (!Platform.isMacOS) return null;
-    return p.join(
-      PathUtil.instance.getHomeDirectory(),
-      'Library',
-      'Application Support',
-      'com.raycast.agents',
-    );
-  }
+  RaycastAgentSettingService({String? rootDirectory})
+    : _rootDirectory = rootDirectory ?? _defaultRootDirectory();
 
   /// 非 macOS 平台没有该目录，返回 null 表示跳过同步。
   String? get settingsPath =>
@@ -67,6 +57,16 @@ class RaycastAgentSettingService {
     await ProxySettingsFile.write(
       file,
       utf8.encode(JsonEncoder.withIndent('  ').convert(root)),
+    );
+  }
+
+  static String? _defaultRootDirectory() {
+    if (!Platform.isMacOS) return null;
+    return p.join(
+      PathUtil.instance.getHomeDirectory(),
+      'Library',
+      'Application Support',
+      'com.raycast.agents',
     );
   }
 

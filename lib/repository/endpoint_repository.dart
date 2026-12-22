@@ -10,6 +10,16 @@ class EndpointRepository {
 
   EndpointRepository(this._database);
 
+  /// Clear all endpoints
+  Future<void> clearAll() async {
+    await _database.laconic.table('endpoints').delete();
+  }
+
+  /// Delete an endpoint by ID
+  Future<void> delete(String id) async {
+    await _database.laconic.table('endpoints').where('id', id).delete();
+  }
+
   /// Get all endpoints
   Future<List<EndpointEntity>> getAll() async {
     final results = await _database.laconic
@@ -57,16 +67,6 @@ class EndpointRepository {
       'opus_model': endpoint.opusModel,
       'fable_model': endpoint.fableModel,
     });
-  }
-
-  /// Delete an endpoint by ID
-  Future<void> delete(String id) async {
-    await _database.laconic.table('endpoints').where('id', id).delete();
-  }
-
-  /// Clear all endpoints
-  Future<void> clearAll() async {
-    await _database.laconic.table('endpoints').delete();
   }
 
   /// Convert database row to EndpointEntity

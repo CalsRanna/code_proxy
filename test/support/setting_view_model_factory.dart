@@ -10,23 +10,6 @@ import 'package:code_proxy/util/shared_preference_util.dart';
 import 'package:code_proxy/view_model/setting_view_model.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-class _Preferences extends Fake implements SharedPreferenceUtil {}
-
-class _CodeSettings extends Fake implements ClaudeCodeSettingService {}
-
-class _DesktopSettings extends Fake implements ClaudeDesktopSettingService {}
-
-class _ModelConfig extends Fake implements DefaultModelConfigService {}
-
-class _Maintenance extends Fake implements AppMaintenanceService {}
-
-class _Audit extends Fake implements ProxyAuditService {}
-
-class _Pricing extends Fake implements ModelPricingService {
-  @override
-  List<ModelPricingEntity> get pricingModels => [];
-}
-
 SettingViewModel createSettingViewModel({
   required ProxyServerController proxy,
   SharedPreferenceUtil? preferences,
@@ -46,3 +29,20 @@ SettingViewModel createSettingViewModel({
   maintenance: maintenance ?? _Maintenance(),
   audit: audit ?? _Audit(),
 );
+
+class _Audit extends Fake implements ProxyAuditService {}
+
+class _CodeSettings extends Fake implements ClaudeCodeSettingService {}
+
+class _DesktopSettings extends Fake implements ClaudeDesktopSettingService {}
+
+class _Maintenance extends Fake implements AppMaintenanceService {}
+
+class _ModelConfig extends Fake implements DefaultModelConfigService {}
+
+class _Preferences extends Fake implements SharedPreferenceUtil {}
+
+class _Pricing extends Fake implements ModelPricingService {
+  @override
+  List<ModelPricingEntity> get pricingModels => [];
+}

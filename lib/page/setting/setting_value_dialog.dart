@@ -21,6 +21,11 @@ Future<void> showSettingAlert(
 );
 
 class SettingValueDialog extends StatefulWidget {
+  final String title;
+
+  final String description;
+  final int initialValue;
+  final Future<SettingUpdateResult> Function(String) onSave;
   const SettingValueDialog({
     super.key,
     required this.title,
@@ -28,11 +33,6 @@ class SettingValueDialog extends StatefulWidget {
     required this.initialValue,
     required this.onSave,
   });
-
-  final String title;
-  final String description;
-  final int initialValue;
-  final Future<SettingUpdateResult> Function(String) onSave;
 
   @override
   State<SettingValueDialog> createState() => _SettingValueDialogState();
@@ -42,6 +42,23 @@ class _SettingValueDialogState extends State<SettingValueDialog> {
   bool _saving = false;
   late final _controller = TextEditingController(
     text: widget.initialValue.toString(),
+  );
+
+  @override
+  Widget build(BuildContext context) => ShadDialog(
+    title: Text(widget.title),
+    description: Text(widget.description),
+    actions: [
+      ShadButton.outline(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('取消'),
+      ),
+      ShadButton(onPressed: _saving ? null : _save, child: const Text('保存')),
+    ],
+    child: ShadInput(
+      controller: _controller,
+      keyboardType: TextInputType.number,
+    ),
   );
 
   @override
@@ -65,21 +82,4 @@ class _SettingValueDialogState extends State<SettingValueDialog> {
       if (mounted) setState(() => _saving = false);
     }
   }
-
-  @override
-  Widget build(BuildContext context) => ShadDialog(
-    title: Text(widget.title),
-    description: Text(widget.description),
-    actions: [
-      ShadButton.outline(
-        onPressed: () => Navigator.pop(context),
-        child: const Text('取消'),
-      ),
-      ShadButton(onPressed: _saving ? null : _save, child: const Text('保存')),
-    ],
-    child: ShadInput(
-      controller: _controller,
-      keyboardType: TextInputType.number,
-    ),
-  );
 }

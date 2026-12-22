@@ -180,8 +180,6 @@ void main() {
   });
 }
 
-class _ProxyController extends Fake implements ProxyServerController {}
-
 EndpointViewModel _createViewModel() {
   final viewModel = EndpointViewModel(
     repository: EndpointRepository(Database.instance),
@@ -190,3 +188,5 @@ EndpointViewModel _createViewModel() {
   addTearDown(viewModel.dispose);
   return viewModel;
 }
+
+class _ProxyController extends Fake implements ProxyServerController {}

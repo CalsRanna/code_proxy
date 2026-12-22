@@ -4,21 +4,6 @@ import 'dart:math';
 import 'package:code_proxy/service/proxy_server/routing/proxy_server_retry_delay.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-class _SamplingRandom implements Random {
-  final int Function(int) sample;
-
-  _SamplingRandom(this.sample);
-
-  @override
-  int nextInt(int max) => sample(max);
-
-  @override
-  bool nextBool() => throw UnimplementedError();
-
-  @override
-  double nextDouble() => throw UnimplementedError();
-}
-
 void main() {
   test('the first attempt is immediate without drawing randomness', () {
     final random = _SamplingRandom((_) => throw StateError('Unexpected draw'));
@@ -104,4 +89,19 @@ void main() {
     expect(calculateProxyRetryDelayMs(2, retryAfter: '999999'), 3600000);
     expect(calculateProxyRetryDelayMs(1, retryAfter: '60'), 0);
   });
+}
+
+class _SamplingRandom implements Random {
+  final int Function(int) sample;
+
+  _SamplingRandom(this.sample);
+
+  @override
+  bool nextBool() => throw UnimplementedError();
+
+  @override
+  double nextDouble() => throw UnimplementedError();
+
+  @override
+  int nextInt(int max) => sample(max);
 }

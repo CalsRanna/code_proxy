@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'package:code_proxy/util/async_operation_queue.dart';
 import 'dart:io';
 
 import 'package:code_proxy/model/endpoint_entity.dart';
@@ -11,6 +10,7 @@ import 'package:code_proxy/service/proxy_server/proxy_server_config.dart';
 import 'package:code_proxy/service/proxy_server/proxy_server_request.dart';
 import 'package:code_proxy/service/proxy_server/proxy_server_response.dart';
 import 'package:code_proxy/service/proxy_server/proxy_server_service.dart';
+import 'package:code_proxy/util/async_operation_queue.dart';
 import 'package:code_proxy/util/logger_util.dart';
 import 'package:code_proxy/util/notification_util.dart';
 import 'package:code_proxy/util/shared_preference_util.dart';
@@ -28,6 +28,17 @@ typedef ProxyServerFactory =
 
 /// 持有代理运行状态；页面只提交端点和配置变更，不参与监听与回滚。
 class ProxyServerController {
+  final SharedPreferenceUtil _preferences;
+
+  final ProxyClientSettingsService _clientSettings;
+  final ProxyRequestLogService _requestLogs;
+  final NotificationUtil _notifications;
+  final ProxyServerFactory _createServer;
+  final _circuitBreakerChanges = StreamController<void>.broadcast();
+  ProxyServerService? _proxyServer;
+  final _lifecycle = AsyncOperationQueue();
+  bool _disposed = false;
+  List<EndpointEntity> _endpoints = [];
   ProxyServerController({
     required SharedPreferenceUtil preferences,
     required ProxyClientSettingsService clientSettings,
@@ -40,24 +51,26 @@ class ProxyServerController {
        _notifications = notifications,
        _createServer = createServer;
 
-  final SharedPreferenceUtil _preferences;
-  final ProxyClientSettingsService _clientSettings;
-  final ProxyRequestLogService _requestLogs;
-  final NotificationUtil _notifications;
-  final ProxyServerFactory _createServer;
-  final _circuitBreakerChanges = StreamController<void>.broadcast();
-  ProxyServerService? _proxyServer;
-  final _lifecycle = AsyncOperationQueue();
-  bool _disposed = false;
-  List<EndpointEntity> _endpoints = [];
-
   Stream<void> get circuitBreakerChanges => _circuitBreakerChanges.stream;
 
-  Future<void> start() => _lifecycle.run(() async {
-    if (_disposed) throw StateError('Proxy controller is disposed');
-    if (_proxyServer != null) return;
-    _proxyServer = await _startConfiguredServer();
+  Future<void> dispose() => _lifecycle.run(() async {
+    if (_disposed) return;
+    _disposed = true;
+    await _proxyServer?.stop();
+    _proxyServer = null;
+    await _circuitBreakerChanges.close();
   });
+
+  Set<String> getOpenCircuitBreakerEndpointIds(Iterable<String> ids) =>
+      _proxyServer?.getOpenCircuitBreakerEndpointIds(ids) ?? {};
+
+  void removeCircuitBreaker(String id) =>
+      _proxyServer?.removeCircuitBreaker(id);
+
+  void resetCircuitBreaker(String id) {
+    _proxyServer?.resetCircuitBreaker(id);
+    _circuitBreakerChanges.add(null);
+  }
 
   Future<void> restartProxyServer() => _lifecycle.run(() async {
     if (_disposed) throw StateError('Proxy controller is disposed');
@@ -82,12 +95,26 @@ class ProxyServerController {
     }
   });
 
+  Future<void> start() => _lifecycle.run(() async {
+    if (_disposed) throw StateError('Proxy controller is disposed');
+    if (_proxyServer != null) return;
+    _proxyServer = await _startConfiguredServer();
+  });
+
   /// 模型保存后同步正在运行的实际端口；未启动时留到下次启动再写。
   Future<String?> syncAthenaSettings() => _lifecycle.run(() async {
     final port = _proxyServer?.boundPort;
     if (port == null) return null;
     final authToken = await _preferences.getOrCreateProxyAuthToken();
     return _clientSettings.updateAthena(authToken: authToken, port: port);
+  });
+
+  /// 设置页开启客户端或手动同步时调用；代理未启动时留到下次启动再写。
+  Future<String?> syncClient(ProxyClientId client) => _lifecycle.run(() async {
+    final port = _proxyServer?.boundPort;
+    if (port == null) return '代理服务器未运行，配置将在启动时自动同步。';
+    final authToken = await _preferences.getOrCreateProxyAuthToken();
+    return _clientSettings.syncClient(client, authToken: authToken, port: port);
   });
 
   /// 与 Athena 同理：pi 的模型列表与端口/令牌来自同一份默认模型配置。
@@ -105,13 +132,32 @@ class ProxyServerController {
     return _clientSettings.updateRaycastAgent(port: port);
   });
 
-  /// 设置页开启客户端或手动同步时调用；代理未启动时留到下次启动再写。
-  Future<String?> syncClient(ProxyClientId client) => _lifecycle.run(() async {
-    final port = _proxyServer?.boundPort;
-    if (port == null) return '代理服务器未运行，配置将在启动时自动同步。';
-    final authToken = await _preferences.getOrCreateProxyAuthToken();
-    return _clientSettings.syncClient(client, authToken: authToken, port: port);
-  });
+  void updateProxyEndpoints(List<EndpointEntity> endpoints) {
+    _endpoints = List.of(endpoints);
+    _proxyServer?.endpoints = _endpoints;
+  }
+
+  void _handleEndpointRestored(EndpointEntity endpoint) {
+    LoggerUtil.instance.i(
+      'Endpoint ${endpoint.name} has been automatically restored',
+    );
+    _notifications.showEndpointRestoredNotification(
+      endpointName: endpoint.name,
+    );
+    _circuitBreakerChanges.add(null);
+  }
+
+  void _handleEndpointUnavailable(EndpointEntity endpoint) {
+    LoggerUtil.instance.w('Endpoint ${endpoint.name} circuit breaker opened');
+    final openIds = getOpenCircuitBreakerEndpointIds(
+      _endpoints.map((e) => e.id),
+    );
+    final available = _endpoints.where((e) => !openIds.contains(e.id));
+    if (available.isNotEmpty) {
+      _notifications.showFailoverNotification(toEndpoint: available.first.name);
+    }
+    _circuitBreakerChanges.add(null);
+  }
 
   Future<ProxyServerService> _startConfiguredServer() async {
     ProxyServerService? server;
@@ -187,50 +233,4 @@ class ProxyServerController {
           'No available port in range $preferredPort-${preferredPort + maxAttempts - 1}',
         );
   }
-
-  void updateProxyEndpoints(List<EndpointEntity> endpoints) {
-    _endpoints = List.of(endpoints);
-    _proxyServer?.endpoints = _endpoints;
-  }
-
-  Set<String> getOpenCircuitBreakerEndpointIds(Iterable<String> ids) =>
-      _proxyServer?.getOpenCircuitBreakerEndpointIds(ids) ?? {};
-
-  void resetCircuitBreaker(String id) {
-    _proxyServer?.resetCircuitBreaker(id);
-    _circuitBreakerChanges.add(null);
-  }
-
-  void removeCircuitBreaker(String id) =>
-      _proxyServer?.removeCircuitBreaker(id);
-
-  void _handleEndpointRestored(EndpointEntity endpoint) {
-    LoggerUtil.instance.i(
-      'Endpoint ${endpoint.name} has been automatically restored',
-    );
-    _notifications.showEndpointRestoredNotification(
-      endpointName: endpoint.name,
-    );
-    _circuitBreakerChanges.add(null);
-  }
-
-  void _handleEndpointUnavailable(EndpointEntity endpoint) {
-    LoggerUtil.instance.w('Endpoint ${endpoint.name} circuit breaker opened');
-    final openIds = getOpenCircuitBreakerEndpointIds(
-      _endpoints.map((e) => e.id),
-    );
-    final available = _endpoints.where((e) => !openIds.contains(e.id));
-    if (available.isNotEmpty) {
-      _notifications.showFailoverNotification(toEndpoint: available.first.name);
-    }
-    _circuitBreakerChanges.add(null);
-  }
-
-  Future<void> dispose() => _lifecycle.run(() async {
-    if (_disposed) return;
-    _disposed = true;
-    await _proxyServer?.stop();
-    _proxyServer = null;
-    await _circuitBreakerChanges.close();
-  });
 }

@@ -1,10 +1,18 @@
-/// 端点认证方式
-///
-/// 控制代理转发请求时如何携带端点的 API Key：
-/// - [preserve]: 保持客户端原始的认证方式（默认，历史行为）
-/// - [xApiKey]: 强制使用 x-api-key 头（如 OpenCode Go 的 /v1/messages 只认此头）
-/// - [bearer]: 强制使用 Authorization: Bearer 头
-enum EndpointAuthMode { preserve, bearer, xApiKey }
+/// 从字符串解析 API 协议格式，无法识别时兜底为 anthropic。
+EndpointApiFormat apiFormatFromString(String? value) {
+  return EndpointApiFormat.values.firstWhere(
+    (format) => format.name == value,
+    orElse: () => EndpointApiFormat.anthropic,
+  );
+}
+
+/// 从字符串解析认证方式，无法识别时兜底为 preserve。
+EndpointAuthMode _authModeFromString(String? value) {
+  return EndpointAuthMode.values.firstWhere(
+    (mode) => mode.name == value,
+    orElse: () => EndpointAuthMode.preserve,
+  );
+}
 
 /// 端点 API 协议格式
 ///
@@ -16,13 +24,13 @@ enum EndpointAuthMode { preserve, bearer, xApiKey }
 ///   转换方式同 [openaiChat]，请求/响应/SSE 流按 Responses API 结构映射
 enum EndpointApiFormat { anthropic, openaiResponses, openaiChat }
 
-/// 从字符串解析 API 协议格式，无法识别时兜底为 anthropic。
-EndpointApiFormat apiFormatFromString(String? value) {
-  return EndpointApiFormat.values.firstWhere(
-    (format) => format.name == value,
-    orElse: () => EndpointApiFormat.anthropic,
-  );
-}
+/// 端点认证方式
+///
+/// 控制代理转发请求时如何携带端点的 API Key：
+/// - [preserve]: 保持客户端原始的认证方式（默认，历史行为）
+/// - [xApiKey]: 强制使用 x-api-key 头（如 OpenCode Go 的 /v1/messages 只认此头）
+/// - [bearer]: 强制使用 Authorization: Bearer 头
+enum EndpointAuthMode { preserve, bearer, xApiKey }
 
 /// 端点配置模型
 class EndpointEntity {
@@ -100,23 +108,33 @@ class EndpointEntity {
     );
   }
 
-  /// 序列化为 JSON
-  Map<String, dynamic> toJson() {
-    return {
-      'id': id,
-      'name': name,
-      'note': note,
-      'enabled': enabled,
-      'weight': weight,
-      'authMode': authMode.name,
-      'apiFormat': apiFormat.name,
-      'anthropicAuthToken': authToken,
-      'anthropicBaseUrl': baseUrl,
-      'haikuModel': haikuModel,
-      'sonnetModel': sonnetModel,
-      'opusModel': opusModel,
-      'fableModel': fableModel,
-    };
+  @override
+  int get hashCode => id.hashCode;
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+
+    return other is EndpointEntity && other.id == id;
+  }
+
+  /// 克隆端点，创建一个用于新建对话框的副本（id为空字符串）
+  EndpointEntity clone({String? name}) {
+    return EndpointEntity(
+      id: '',
+      name: name ?? this.name,
+      note: note,
+      enabled: enabled,
+      weight: weight,
+      authMode: authMode,
+      apiFormat: apiFormat,
+      authToken: authToken,
+      baseUrl: baseUrl,
+      haikuModel: haikuModel,
+      sonnetModel: sonnetModel,
+      opusModel: opusModel,
+      fableModel: fableModel,
+    );
   }
 
   /// 复制并更新部分字段
@@ -152,45 +170,27 @@ class EndpointEntity {
     );
   }
 
-  /// 克隆端点，创建一个用于新建对话框的副本（id为空字符串）
-  EndpointEntity clone({String? name}) {
-    return EndpointEntity(
-      id: '',
-      name: name ?? this.name,
-      note: note,
-      enabled: enabled,
-      weight: weight,
-      authMode: authMode,
-      apiFormat: apiFormat,
-      authToken: authToken,
-      baseUrl: baseUrl,
-      haikuModel: haikuModel,
-      sonnetModel: sonnetModel,
-      opusModel: opusModel,
-      fableModel: fableModel,
-    );
+  /// 序列化为 JSON
+  Map<String, dynamic> toJson() {
+    return {
+      'id': id,
+      'name': name,
+      'note': note,
+      'enabled': enabled,
+      'weight': weight,
+      'authMode': authMode.name,
+      'apiFormat': apiFormat.name,
+      'anthropicAuthToken': authToken,
+      'anthropicBaseUrl': baseUrl,
+      'haikuModel': haikuModel,
+      'sonnetModel': sonnetModel,
+      'opusModel': opusModel,
+      'fableModel': fableModel,
+    };
   }
 
   @override
   String toString() {
     return 'EndpointEntity(id: $id, name: $name, enabled: $enabled)';
   }
-
-  @override
-  bool operator ==(Object other) {
-    if (identical(this, other)) return true;
-
-    return other is EndpointEntity && other.id == id;
-  }
-
-  @override
-  int get hashCode => id.hashCode;
-}
-
-/// 从字符串解析认证方式，无法识别时兜底为 preserve。
-EndpointAuthMode _authModeFromString(String? value) {
-  return EndpointAuthMode.values.firstWhere(
-    (mode) => mode.name == value,
-    orElse: () => EndpointAuthMode.preserve,
-  );
 }

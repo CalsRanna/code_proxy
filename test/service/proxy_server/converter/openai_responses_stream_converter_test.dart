@@ -3,25 +3,6 @@ import 'dart:convert';
 import 'package:code_proxy/service/proxy_server/converter/openai_responses_stream_converter.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-/// 解析 SSE 输出为 (event, data) 记录列表
-List<(String, Map<String, dynamic>)> parseEvents(List<int> bytes) {
-  final text = utf8.decode(bytes);
-  final events = <(String, Map<String, dynamic>)>[];
-  for (final block in text.split('\n\n')) {
-    if (block.trim().isEmpty) continue;
-    String? event;
-    Map<String, dynamic>? data;
-    for (final line in block.split('\n')) {
-      if (line.startsWith('event: ')) event = line.substring(7);
-      if (line.startsWith('data: ')) {
-        data = jsonDecode(line.substring(6)) as Map<String, dynamic>;
-      }
-    }
-    events.add((event!, data!));
-  }
-  return events;
-}
-
 void main() {
   List<(String, Map<String, dynamic>)> runStream(
     List<List<int>> chunks, {
@@ -633,4 +614,23 @@ void main() {
       expect(tool.hasContentDelta, isTrue);
     });
   });
+}
+
+/// 解析 SSE 输出为 (event, data) 记录列表
+List<(String, Map<String, dynamic>)> parseEvents(List<int> bytes) {
+  final text = utf8.decode(bytes);
+  final events = <(String, Map<String, dynamic>)>[];
+  for (final block in text.split('\n\n')) {
+    if (block.trim().isEmpty) continue;
+    String? event;
+    Map<String, dynamic>? data;
+    for (final line in block.split('\n')) {
+      if (line.startsWith('event: ')) event = line.substring(7);
+      if (line.startsWith('data: ')) {
+        data = jsonDecode(line.substring(6)) as Map<String, dynamic>;
+      }
+    }
+    events.add((event!, data!));
+  }
+  return events;
 }

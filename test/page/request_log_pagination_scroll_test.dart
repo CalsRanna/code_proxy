@@ -9,21 +9,6 @@ import 'package:get_it/get_it.dart';
 import 'package:laconic/laconic.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
-/// 模拟大库慢查询：每次 loadLogs 前有 80ms 真实查询窗口（实际磁盘库，
-/// 尤其大量日志时 COUNT + ORDER BY 可达此量级），放大竞态窗口。
-class SlowRequestLogViewModel extends RequestLogViewModel {
-  SlowRequestLogViewModel()
-    : super(
-        repository: RequestLogRepository(Database.instance),
-        logChanges: const Stream<void>.empty(),
-      );
-  @override
-  Future<void> loadLogs() async {
-    await Future<void>.delayed(const Duration(milliseconds: 80));
-    await super.loadLogs();
-  }
-}
-
 void main() {
   late Laconic laconic;
 
@@ -292,4 +277,19 @@ void main() {
     expect(find.text('548ms / 7.39s'), findsOneWidget);
     expect(find.text('- / 0.50s'), findsWidgets);
   });
+}
+
+/// 模拟大库慢查询：每次 loadLogs 前有 80ms 真实查询窗口（实际磁盘库，
+/// 尤其大量日志时 COUNT + ORDER BY 可达此量级），放大竞态窗口。
+class SlowRequestLogViewModel extends RequestLogViewModel {
+  SlowRequestLogViewModel()
+    : super(
+        repository: RequestLogRepository(Database.instance),
+        logChanges: const Stream<void>.empty(),
+      );
+  @override
+  Future<void> loadLogs() async {
+    await Future<void>.delayed(const Duration(milliseconds: 80));
+    await super.loadLogs();
+  }
 }

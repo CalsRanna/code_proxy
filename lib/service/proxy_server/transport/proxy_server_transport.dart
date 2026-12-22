@@ -7,109 +7,8 @@ import 'package:http/http.dart' as http;
 
 /// 出站连接、超时和取消；请求协议的准备由 RequestHandler 负责。
 class ProxyServerTransport {
-  ProxyServerTransport({required this.apiTimeoutMs})
-    : _httpClient = _buildHttpClient();
-
-  final int apiTimeoutMs;
-  final HttpClient _httpClient;
   // HttpClient 的 connectionFactory 没有请求参数，通过 Zone 传递连接取消信号。
   static final _connectionCancellationKey = Object();
-
-  void close() {
-    // force: true 与 IOClient.close() 的语义一致 —— stop() 需要立即断开，
-    // 不等在途连接自然结束。
-    _httpClient.close(force: true);
-  }
-
-  // ===========================================================================
-  // 出站 HttpClient 的构造
-  // ===========================================================================
-  //
-  // 做两件事：
-  //
-  // 1) autoUncompress = false
-  //    代理需要透传上游的原始压缩字节（gzip/deflate/br/zstd）给客户端，
-  //    自身只在需要提取 token 使用量、记录日志时按需解压。打开自动解压会
-  //    在遇到异常字节时直接抛 ZlibException，把可恢复的转发流变成致命错误。
-  //
-  // 2) connectionFactory 注入开了 TCP keepalive 的 socket
-  //    背景：曾出现过大量 `ClientException: Connection closed before full
-  //    header was received` 报错，且上游声称请求已经成功完成。本地复现实验
-  //    证实：
-  //      - Dart IOClient 自己能撑过 120s 完全静默的连接
-  //      - 一旦上游 socket 在 HEADER 到达前被对端关闭，必然抛出与生产
-  //        一字不差的这条 ClientException
-  //    生产场景里上游是 SSE 长 TTFB（200-300s），中间的 NAT / 防火墙 /
-  //    CDN（如 anyrouter 前的 ESA）会把这段完全静默的 TCP 链路当成 dead
-  //    flow 清掉，等数据回来时只剩 RST。
-  //
-  //    `dart:io` 的 HttpClient 创建 Socket 时**不会**默认启用 SO_KEEPALIVE，
-  //    所以没有任何 TCP 层的探针去刷新中间网元的 conntrack 表。我们通过
-  //    `connectionFactory` 自己接管 Socket 创建，开启 SO_KEEPALIVE 并把
-  //    idle/interval/probe count 都调成有用的值（macOS/Linux 的系统默认
-  //    都是 2 小时才开始第一个探针，对我们 200-300s 的场景等于没开）。
-  //
-  //    这是一次性能改造的最小侵入版本。如果未来仍有静默断链问题，下一步
-  //    可以考虑换 `package:cupertino_http` / `package:cronet_http` 拿到
-  //    HTTP/2 PING 帧的应用层 keepalive。
-  // 3) 直接持有 dart:io 的 HttpClient，不再包一层 package:http 的 IOClient
-  //    只有 HttpClient 这条路径能拿到 HttpClientRequest.abort()，让超时真正
-  //    切断底层请求。代价是 forwardRequest 必须自己复刻 IOClient 的异常
-  //    转换（HttpException / SocketException → ClientException），否则
-  //    ProxyServerErrorClassifier 的透明重试判定会静默失效。
-  // ===========================================================================
-  static HttpClient _buildHttpClient() {
-    return HttpClient()
-      ..autoUncompress = false
-      ..connectionFactory = _keepaliveConnectionFactory;
-  }
-
-  /// 建立 socket 时启用 TCP keepalive 的 connectionFactory。
-  ///
-  /// HTTPS 直连时 SDK 直接使用 factory 返回的 socket，必须自行完成 TLS。
-  /// 经 HTTP 代理时则返回裸 TCP，SDK 负责发送 CONNECT 并升级隧道的 TLS。
-  /// 普通 HTTP 也返回裸 TCP。
-  ///
-  /// TCP keepalive 选项在 TLS 之下的底层 TCP socket 上设置。对于
-  /// SecureSocket，我们通过监听 Future 在 socket 建立后设置选项——
-  /// SecureSocket 底层仍然是 TCP socket，keepalive 探针在 TCP 层工作，
-  /// 不受 TLS 层影响。
-  static Future<ConnectionTask<Socket>> _keepaliveConnectionFactory(
-    Uri uri,
-    String? proxyHost,
-    int? proxyPort,
-  ) async {
-    final cancellation =
-        Zone.current[_connectionCancellationKey]
-            as ProxyServerRequestCancellation?;
-    cancellation?.throwIfCancelled();
-    final host = proxyHost ?? uri.host;
-    final port = proxyPort ?? uri.port;
-    // HTTP 代理先通过裸 TCP 建立 CONNECT 隧道；HttpClient 随后升级 TLS。
-    final isSecure = uri.isScheme('https') && proxyHost == null;
-
-    final ConnectionTask<Socket> task;
-    if (isSecure) {
-      task = await SecureSocket.startConnect(host, port);
-    } else {
-      task = await Socket.startConnect(host, port);
-    }
-
-    // socket 真正建立后再设置 keepalive 选项。
-    // SecureSocket 底层仍是 TCP socket，setRawOption 对其同样有效。
-    final remove = cancellation?.onCancel(task.cancel);
-    unawaited(
-      task.socket.then<void>((socket) {
-        remove?.call();
-        if (cancellation?.isCancelled ?? false) {
-          socket.destroy();
-        } else {
-          _enableTcpKeepalive(socket);
-        }
-      }, onError: (Object _) => remove?.call()),
-    );
-    return task;
-  }
 
   /// 在已连接 socket 上启用 TCP keepalive 并把时序参数调小。
   ///
@@ -142,49 +41,17 @@ class ProxyServerTransport {
   static const int _keepaliveIntervalSeconds = 15;
   static const int _keepaliveProbeCount = 4;
 
-  static void _enableTcpKeepalive(Socket socket) {
-    try {
-      final isLinux = Platform.isLinux;
-      final isApple = Platform.isMacOS || Platform.isIOS;
+  final int apiTimeoutMs;
 
-      // SOL_SOCKET / SO_KEEPALIVE — 所有平台都先把总开关打开
-      final solSocket = isLinux ? 1 : 0xffff;
-      final soKeepalive = isLinux ? 9 : 0x8;
-      socket.setRawOption(RawSocketOption.fromInt(solSocket, soKeepalive, 1));
+  final HttpClient _httpClient;
 
-      // 仅 macOS / Linux 调整时序参数；Windows 走系统默认
-      if (isLinux || isApple) {
-        const ipprotoTcp = 6;
+  ProxyServerTransport({required this.apiTimeoutMs})
+    : _httpClient = _buildHttpClient();
 
-        final tcpIdleOpt = isApple ? 0x10 : 4; // TCP_KEEPALIVE / TCP_KEEPIDLE
-        final tcpIntvlOpt = isApple ? 0x101 : 5; // TCP_KEEPINTVL
-        final tcpCntOpt = isApple ? 0x102 : 6; // TCP_KEEPCNT
-
-        socket.setRawOption(
-          RawSocketOption.fromInt(
-            ipprotoTcp,
-            tcpIdleOpt,
-            _keepaliveIdleSeconds,
-          ),
-        );
-        socket.setRawOption(
-          RawSocketOption.fromInt(
-            ipprotoTcp,
-            tcpIntvlOpt,
-            _keepaliveIntervalSeconds,
-          ),
-        );
-        socket.setRawOption(
-          RawSocketOption.fromInt(ipprotoTcp, tcpCntOpt, _keepaliveProbeCount),
-        );
-      }
-    } catch (e) {
-      // setRawOption 失败不致命：socket 仍然能用，只是退化到系统默认的
-      // keepalive 行为（即"等同没开"）。打个 warn 方便后续排查。
-      LoggerUtil.instance.w(
-        'Failed to configure TCP keepalive on outbound socket: $e',
-      );
-    }
+  void close() {
+    // force: true 与 IOClient.close() 的语义一致 —— stop() 需要立即断开，
+    // 不等在途连接自然结束。
+    _httpClient.close(force: true);
   }
 
   /// 转发 HTTP 请求。
@@ -336,5 +203,140 @@ class ProxyServerTransport {
     } finally {
       remove?.call();
     }
+  }
+
+  // ===========================================================================
+  // 出站 HttpClient 的构造
+  // ===========================================================================
+  //
+  // 做两件事：
+  //
+  // 1) autoUncompress = false
+  //    代理需要透传上游的原始压缩字节（gzip/deflate/br/zstd）给客户端，
+  //    自身只在需要提取 token 使用量、记录日志时按需解压。打开自动解压会
+  //    在遇到异常字节时直接抛 ZlibException，把可恢复的转发流变成致命错误。
+  //
+  // 2) connectionFactory 注入开了 TCP keepalive 的 socket
+  //    背景：曾出现过大量 `ClientException: Connection closed before full
+  //    header was received` 报错，且上游声称请求已经成功完成。本地复现实验
+  //    证实：
+  //      - Dart IOClient 自己能撑过 120s 完全静默的连接
+  //      - 一旦上游 socket 在 HEADER 到达前被对端关闭，必然抛出与生产
+  //        一字不差的这条 ClientException
+  //    生产场景里上游是 SSE 长 TTFB（200-300s），中间的 NAT / 防火墙 /
+  //    CDN（如 anyrouter 前的 ESA）会把这段完全静默的 TCP 链路当成 dead
+  //    flow 清掉，等数据回来时只剩 RST。
+  //
+  //    `dart:io` 的 HttpClient 创建 Socket 时**不会**默认启用 SO_KEEPALIVE，
+  //    所以没有任何 TCP 层的探针去刷新中间网元的 conntrack 表。我们通过
+  //    `connectionFactory` 自己接管 Socket 创建，开启 SO_KEEPALIVE 并把
+  //    idle/interval/probe count 都调成有用的值（macOS/Linux 的系统默认
+  //    都是 2 小时才开始第一个探针，对我们 200-300s 的场景等于没开）。
+  //
+  //    这是一次性能改造的最小侵入版本。如果未来仍有静默断链问题，下一步
+  //    可以考虑换 `package:cupertino_http` / `package:cronet_http` 拿到
+  //    HTTP/2 PING 帧的应用层 keepalive。
+  // 3) 直接持有 dart:io 的 HttpClient，不再包一层 package:http 的 IOClient
+  //    只有 HttpClient 这条路径能拿到 HttpClientRequest.abort()，让超时真正
+  //    切断底层请求。代价是 forwardRequest 必须自己复刻 IOClient 的异常
+  //    转换（HttpException / SocketException → ClientException），否则
+  //    ProxyServerErrorClassifier 的透明重试判定会静默失效。
+  // ===========================================================================
+  static HttpClient _buildHttpClient() {
+    return HttpClient()
+      ..autoUncompress = false
+      ..connectionFactory = _keepaliveConnectionFactory;
+  }
+
+  static void _enableTcpKeepalive(Socket socket) {
+    try {
+      final isLinux = Platform.isLinux;
+      final isApple = Platform.isMacOS || Platform.isIOS;
+
+      // SOL_SOCKET / SO_KEEPALIVE — 所有平台都先把总开关打开
+      final solSocket = isLinux ? 1 : 0xffff;
+      final soKeepalive = isLinux ? 9 : 0x8;
+      socket.setRawOption(RawSocketOption.fromInt(solSocket, soKeepalive, 1));
+
+      // 仅 macOS / Linux 调整时序参数；Windows 走系统默认
+      if (isLinux || isApple) {
+        const ipprotoTcp = 6;
+
+        final tcpIdleOpt = isApple ? 0x10 : 4; // TCP_KEEPALIVE / TCP_KEEPIDLE
+        final tcpIntvlOpt = isApple ? 0x101 : 5; // TCP_KEEPINTVL
+        final tcpCntOpt = isApple ? 0x102 : 6; // TCP_KEEPCNT
+
+        socket.setRawOption(
+          RawSocketOption.fromInt(
+            ipprotoTcp,
+            tcpIdleOpt,
+            _keepaliveIdleSeconds,
+          ),
+        );
+        socket.setRawOption(
+          RawSocketOption.fromInt(
+            ipprotoTcp,
+            tcpIntvlOpt,
+            _keepaliveIntervalSeconds,
+          ),
+        );
+        socket.setRawOption(
+          RawSocketOption.fromInt(ipprotoTcp, tcpCntOpt, _keepaliveProbeCount),
+        );
+      }
+    } catch (e) {
+      // setRawOption 失败不致命：socket 仍然能用，只是退化到系统默认的
+      // keepalive 行为（即"等同没开"）。打个 warn 方便后续排查。
+      LoggerUtil.instance.w(
+        'Failed to configure TCP keepalive on outbound socket: $e',
+      );
+    }
+  }
+
+  /// 建立 socket 时启用 TCP keepalive 的 connectionFactory。
+  ///
+  /// HTTPS 直连时 SDK 直接使用 factory 返回的 socket，必须自行完成 TLS。
+  /// 经 HTTP 代理时则返回裸 TCP，SDK 负责发送 CONNECT 并升级隧道的 TLS。
+  /// 普通 HTTP 也返回裸 TCP。
+  ///
+  /// TCP keepalive 选项在 TLS 之下的底层 TCP socket 上设置。对于
+  /// SecureSocket，我们通过监听 Future 在 socket 建立后设置选项——
+  /// SecureSocket 底层仍然是 TCP socket，keepalive 探针在 TCP 层工作，
+  /// 不受 TLS 层影响。
+  static Future<ConnectionTask<Socket>> _keepaliveConnectionFactory(
+    Uri uri,
+    String? proxyHost,
+    int? proxyPort,
+  ) async {
+    final cancellation =
+        Zone.current[_connectionCancellationKey]
+            as ProxyServerRequestCancellation?;
+    cancellation?.throwIfCancelled();
+    final host = proxyHost ?? uri.host;
+    final port = proxyPort ?? uri.port;
+    // HTTP 代理先通过裸 TCP 建立 CONNECT 隧道；HttpClient 随后升级 TLS。
+    final isSecure = uri.isScheme('https') && proxyHost == null;
+
+    final ConnectionTask<Socket> task;
+    if (isSecure) {
+      task = await SecureSocket.startConnect(host, port);
+    } else {
+      task = await Socket.startConnect(host, port);
+    }
+
+    // socket 真正建立后再设置 keepalive 选项。
+    // SecureSocket 底层仍是 TCP socket，setRawOption 对其同样有效。
+    final remove = cancellation?.onCancel(task.cancel);
+    unawaited(
+      task.socket.then<void>((socket) {
+        remove?.call();
+        if (cancellation?.isCancelled ?? false) {
+          socket.destroy();
+        } else {
+          _enableTcpKeepalive(socket);
+        }
+      }, onError: (Object _) => remove?.call()),
+    );
+    return task;
   }
 }

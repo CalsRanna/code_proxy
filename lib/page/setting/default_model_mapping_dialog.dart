@@ -5,8 +5,8 @@ import 'package:flutter/material.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
 class DefaultModelMappingDialog extends StatefulWidget {
-  const DefaultModelMappingDialog({super.key, required this.viewModel});
   final SettingViewModel viewModel;
+  const DefaultModelMappingDialog({super.key, required this.viewModel});
 
   @override
   State<DefaultModelMappingDialog> createState() =>
@@ -20,26 +20,6 @@ class _DefaultModelMappingDialogState extends State<DefaultModelMappingDialog> {
         text: widget.viewModel.defaultModelValues[field.family]!.value,
       ),
   };
-
-  @override
-  void dispose() {
-    for (final controller in _controllers.values) {
-      controller.dispose();
-    }
-    super.dispose();
-  }
-
-  Future<void> _save() async {
-    final error = await widget.viewModel.updateDefaultModelMapping(
-      _controllers.map((key, value) => MapEntry(key, value.text)),
-    );
-    if (!mounted) return;
-    if (error == null) {
-      Navigator.pop(context);
-    } else {
-      showSettingAlert(context, '错误', error);
-    }
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -83,5 +63,25 @@ class _DefaultModelMappingDialogState extends State<DefaultModelMappingDialog> {
         ],
       ),
     );
+  }
+
+  @override
+  void dispose() {
+    for (final controller in _controllers.values) {
+      controller.dispose();
+    }
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    final error = await widget.viewModel.updateDefaultModelMapping(
+      _controllers.map((key, value) => MapEntry(key, value.text)),
+    );
+    if (!mounted) return;
+    if (error == null) {
+      Navigator.pop(context);
+    } else {
+      showSettingAlert(context, '错误', error);
+    }
   }
 }

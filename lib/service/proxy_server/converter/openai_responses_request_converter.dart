@@ -65,6 +65,85 @@ class OpenAiResponsesRequestConverter {
     return converted;
   }
 
+  /// assistant 消息转换：output_text part + function_call item。
+  List<Map<String, dynamic>> _convertAssistantContent(List content) {
+    final textParts = <String>[];
+    final items = <Map<String, dynamic>>[];
+
+    for (final block in content) {
+      if (block is! Map) continue;
+      switch (block['type']) {
+        case 'text':
+          if (block['text'] is String) textParts.add(block['text'] as String);
+        case 'tool_use':
+          final name = block['name'];
+          if (name is String && name.isNotEmpty) {
+            items.add({
+              'type': 'function_call',
+              'call_id': block['id'] ?? 'call_${_genId()}',
+              'name': name,
+              'arguments': jsonEncode(block['input'] ?? <String, dynamic>{}),
+            });
+          }
+        // thinking / redacted_thinking / server_tool_use 等剥离
+      }
+    }
+
+    if (textParts.isNotEmpty) {
+      items.insert(0, {
+        'type': 'message',
+        'role': 'assistant',
+        'content': [
+          {'type': 'output_text', 'text': textParts.join('')},
+        ],
+      });
+    } else if (items.isEmpty) {
+      items.add(_emptyAssistantMessage());
+    }
+
+    return items;
+  }
+
+  /// document block 降级为文本：纯文本 source 可完整保留；
+  /// base64 PDF / URL source 无法转换时插入占位文本避免静默丢上下文。
+  Map<String, dynamic>? _convertDocumentBlock(Map block) {
+    final source = block['source'];
+    String docText = '';
+    if (source is Map) {
+      if (source['type'] == 'text' && source['data'] is String) {
+        docText = source['data'] as String;
+      } else {
+        docText =
+            '[Document: ${block['title'] ?? 'untitled'} — binary content not convertible]';
+      }
+    }
+
+    final parts = <String>[
+      if (block['title'] is String && source?['type'] == 'text')
+        'Document: ${block['title']}',
+      if (docText.isNotEmpty) docText,
+    ];
+    if (parts.isEmpty) return null;
+    return {'type': 'input_text', 'text': parts.join('\n')};
+  }
+
+  /// image block → input_image。base64 source 拼 data URI，url source 直传。
+  Map<String, dynamic>? _convertImageBlock(dynamic source) {
+    if (source is! Map) return null;
+    String? url;
+    if (source['type'] == 'base64') {
+      final mediaType = source['media_type'];
+      final data = source['data'];
+      if (mediaType is String && data is String) {
+        url = 'data:$mediaType;base64,$data';
+      }
+    } else if (source['type'] == 'url' && source['url'] is String) {
+      url = source['url'] as String;
+    }
+    if (url == null) return null;
+    return {'type': 'input_image', 'image_url': url};
+  }
+
   /// 转换单条 Anthropic 消息为若干个 Responses input item。
   ///
   /// - user 消息中的 tool_result 块转为独立的 function_call_output item，
@@ -117,120 +196,6 @@ class OpenAiResponsesRequestConverter {
     return items;
   }
 
-  /// assistant 消息转换：output_text part + function_call item。
-  List<Map<String, dynamic>> _convertAssistantContent(List content) {
-    final textParts = <String>[];
-    final items = <Map<String, dynamic>>[];
-
-    for (final block in content) {
-      if (block is! Map) continue;
-      switch (block['type']) {
-        case 'text':
-          if (block['text'] is String) textParts.add(block['text'] as String);
-        case 'tool_use':
-          final name = block['name'];
-          if (name is String && name.isNotEmpty) {
-            items.add({
-              'type': 'function_call',
-              'call_id': block['id'] ?? 'call_${_genId()}',
-              'name': name,
-              'arguments': jsonEncode(block['input'] ?? <String, dynamic>{}),
-            });
-          }
-        // thinking / redacted_thinking / server_tool_use 等剥离
-      }
-    }
-
-    if (textParts.isNotEmpty) {
-      items.insert(0, {
-        'type': 'message',
-        'role': 'assistant',
-        'content': [
-          {'type': 'output_text', 'text': textParts.join('')},
-        ],
-      });
-    } else if (items.isEmpty) {
-      items.add(_emptyAssistantMessage());
-    }
-
-    return items;
-  }
-
-  /// tool_result → function_call_output item。
-  /// 内容归一化为字符串（与 Chat Completions 转换共用同一规则）。
-  Map<String, dynamic> _convertToolResult(Map block) {
-    return {
-      'type': 'function_call_output',
-      'call_id': block['tool_use_id'],
-      'output': normalizeToolResultContent(block['content']),
-    };
-  }
-
-  /// 单个用户内容块 → Responses content part。不支持转换的块返回 null。
-  Map<String, dynamic>? _convertUserBlock(Map block) {
-    switch (block['type']) {
-      case 'text':
-        if (block['text'] is! String) return null;
-        return {'type': 'input_text', 'text': block['text']};
-      case 'image':
-        return _convertImageBlock(block['source']);
-      case 'document':
-        return _convertDocumentBlock(block);
-      // thinking / redacted_thinking / server_tool_use / search_result 等剥离
-      default:
-        return null;
-    }
-  }
-
-  /// image block → input_image。base64 source 拼 data URI，url source 直传。
-  Map<String, dynamic>? _convertImageBlock(dynamic source) {
-    if (source is! Map) return null;
-    String? url;
-    if (source['type'] == 'base64') {
-      final mediaType = source['media_type'];
-      final data = source['data'];
-      if (mediaType is String && data is String) {
-        url = 'data:$mediaType;base64,$data';
-      }
-    } else if (source['type'] == 'url' && source['url'] is String) {
-      url = source['url'] as String;
-    }
-    if (url == null) return null;
-    return {'type': 'input_image', 'image_url': url};
-  }
-
-  /// document block 降级为文本：纯文本 source 可完整保留；
-  /// base64 PDF / URL source 无法转换时插入占位文本避免静默丢上下文。
-  Map<String, dynamic>? _convertDocumentBlock(Map block) {
-    final source = block['source'];
-    String docText = '';
-    if (source is Map) {
-      if (source['type'] == 'text' && source['data'] is String) {
-        docText = source['data'] as String;
-      } else {
-        docText =
-            '[Document: ${block['title'] ?? 'untitled'} — binary content not convertible]';
-      }
-    }
-
-    final parts = <String>[
-      if (block['title'] is String && source?['type'] == 'text')
-        'Document: ${block['title']}',
-      if (docText.isNotEmpty) docText,
-    ];
-    if (parts.isEmpty) return null;
-    return {'type': 'input_text', 'text': parts.join('\n')};
-  }
-
-  void _convertTools(Map<String, dynamic> body, Map<String, dynamic> out) {
-    final tools = customFunctionTools(body['tools']);
-    if (tools.isNotEmpty) {
-      out['tools'] = [
-        for (final tool in tools) {'type': 'function', ...tool},
-      ];
-    }
-  }
-
   /// `output_config.effort` → Responses API `reasoning.effort`
   /// （官方嵌套参数，取值 none/minimal/low/medium/high/xhigh/max）。
   ///
@@ -263,19 +228,54 @@ class OpenAiResponsesRequestConverter {
     }
   }
 
-  static Map<String, dynamic> _emptyUserMessage() => {
-    'type': 'message',
-    'role': 'user',
-    'content': [
-      {'type': 'input_text', 'text': ''},
-    ],
-  };
+  /// tool_result → function_call_output item。
+  /// 内容归一化为字符串（与 Chat Completions 转换共用同一规则）。
+  Map<String, dynamic> _convertToolResult(Map block) {
+    return {
+      'type': 'function_call_output',
+      'call_id': block['tool_use_id'],
+      'output': normalizeToolResultContent(block['content']),
+    };
+  }
+
+  void _convertTools(Map<String, dynamic> body, Map<String, dynamic> out) {
+    final tools = customFunctionTools(body['tools']);
+    if (tools.isNotEmpty) {
+      out['tools'] = [
+        for (final tool in tools) {'type': 'function', ...tool},
+      ];
+    }
+  }
+
+  /// 单个用户内容块 → Responses content part。不支持转换的块返回 null。
+  Map<String, dynamic>? _convertUserBlock(Map block) {
+    switch (block['type']) {
+      case 'text':
+        if (block['text'] is! String) return null;
+        return {'type': 'input_text', 'text': block['text']};
+      case 'image':
+        return _convertImageBlock(block['source']);
+      case 'document':
+        return _convertDocumentBlock(block);
+      // thinking / redacted_thinking / server_tool_use / search_result 等剥离
+      default:
+        return null;
+    }
+  }
 
   static Map<String, dynamic> _emptyAssistantMessage() => {
     'type': 'message',
     'role': 'assistant',
     'content': [
       {'type': 'output_text', 'text': ''},
+    ],
+  };
+
+  static Map<String, dynamic> _emptyUserMessage() => {
+    'type': 'message',
+    'role': 'user',
+    'content': [
+      {'type': 'input_text', 'text': ''},
     ],
   };
 

@@ -1,6 +1,3 @@
-/// 断路器状态
-enum ProxyServerCircuitBreakerState { closed, open, halfOpen }
-
 /// 同一端点跨请求、跨模型共享的连续失败断路器。
 ///
 /// 关闭时连续失败 [failureThreshold] 次后打开，记录成功则清零计数。
@@ -25,6 +22,16 @@ class ProxyServerCircuitBreaker {
     this.recoveryTimeoutMs = 60000,
   });
 
+  /// 端点是否可用（用于端点过滤和请求放行）
+  ///
+  /// closed / halfOpen 状态返回 true，open 状态返回 false。
+  /// halfOpen 状态下允许多个请求通过以探测端点是否恢复，
+  /// 由 [recordSuccess] / [recordFailure] 驱动状态转换。
+  bool get isAvailable {
+    final currentState = evaluateState();
+    return currentState != ProxyServerCircuitBreakerState.open;
+  }
+
   /// 当前状态（纯读取，不触发状态转换）
   ProxyServerCircuitBreakerState get state => _state;
 
@@ -38,27 +45,6 @@ class ProxyServerCircuitBreaker {
       }
     }
     return _state;
-  }
-
-  /// 端点是否可用（用于端点过滤和请求放行）
-  ///
-  /// closed / halfOpen 状态返回 true，open 状态返回 false。
-  /// halfOpen 状态下允许多个请求通过以探测端点是否恢复，
-  /// 由 [recordSuccess] / [recordFailure] 驱动状态转换。
-  bool get isAvailable {
-    final currentState = evaluateState();
-    return currentState != ProxyServerCircuitBreakerState.open;
-  }
-
-  /// 记录成功
-  void recordSuccess() {
-    if (_state == ProxyServerCircuitBreakerState.halfOpen) {
-      _state = ProxyServerCircuitBreakerState.closed;
-      _consecutiveFailures = 0;
-      _openedAt = null;
-    } else if (_state == ProxyServerCircuitBreakerState.closed) {
-      _consecutiveFailures = 0;
-    }
   }
 
   /// 记录失败
@@ -80,6 +66,17 @@ class ProxyServerCircuitBreaker {
     }
   }
 
+  /// 记录成功
+  void recordSuccess() {
+    if (_state == ProxyServerCircuitBreakerState.halfOpen) {
+      _state = ProxyServerCircuitBreakerState.closed;
+      _consecutiveFailures = 0;
+      _openedAt = null;
+    } else if (_state == ProxyServerCircuitBreakerState.closed) {
+      _consecutiveFailures = 0;
+    }
+  }
+
   /// 手动重置到 closed
   void reset() {
     _state = ProxyServerCircuitBreakerState.closed;
@@ -87,3 +84,6 @@ class ProxyServerCircuitBreaker {
     _openedAt = null;
   }
 }
+
+/// 断路器状态
+enum ProxyServerCircuitBreakerState { closed, open, halfOpen }

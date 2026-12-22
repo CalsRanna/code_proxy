@@ -19,10 +19,23 @@ String? anthropicSystemText(dynamic system) {
   return trimmed;
 }
 
-String? outputConfigEffort(Map<String, dynamic> body) {
-  final config = body['output_config'];
-  final effort = config is Map ? config['effort'] : null;
-  return effort is String && effort.isNotEmpty ? effort : null;
+List<Map<String, dynamic>> customFunctionTools(dynamic tools) {
+  if (tools is! List || tools.isEmpty) return [];
+  final result = <Map<String, dynamic>>[];
+  for (final tool in tools) {
+    if (tool is! Map) continue;
+    final type = tool['type'];
+    if (type != null && type != 'custom') continue;
+    final name = tool['name'];
+    final schema = tool['input_schema'];
+    if (name is! String || name.trim().isEmpty || schema is! Map) continue;
+    result.add({
+      'name': name,
+      'description': tool['description'] ?? '',
+      'parameters': schema,
+    });
+  }
+  return result;
 }
 
 /// 将 tool_result 的 content 归一化为字符串。
@@ -59,21 +72,8 @@ String normalizeToolResultContent(dynamic content) {
   return '$content';
 }
 
-List<Map<String, dynamic>> customFunctionTools(dynamic tools) {
-  if (tools is! List || tools.isEmpty) return [];
-  final result = <Map<String, dynamic>>[];
-  for (final tool in tools) {
-    if (tool is! Map) continue;
-    final type = tool['type'];
-    if (type != null && type != 'custom') continue;
-    final name = tool['name'];
-    final schema = tool['input_schema'];
-    if (name is! String || name.trim().isEmpty || schema is! Map) continue;
-    result.add({
-      'name': name,
-      'description': tool['description'] ?? '',
-      'parameters': schema,
-    });
-  }
-  return result;
+String? outputConfigEffort(Map<String, dynamic> body) {
+  final config = body['output_config'];
+  final effort = config is Map ? config['effort'] : null;
+  return effort is String && effort.isNotEmpty ? effort : null;
 }

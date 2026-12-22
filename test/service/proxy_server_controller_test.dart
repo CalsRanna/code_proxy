@@ -14,100 +14,6 @@ import 'package:flutter_test/flutter_test.dart';
 import '../support/memory_preferences.dart';
 import '../test_helpers.dart';
 
-class _Server extends Fake implements ProxyServerService {
-  _Server(this.config, this.startError);
-  @override
-  final ProxyServerConfig config;
-  final Object? startError;
-  int starts = 0;
-  int stops = 0;
-  bool running = false;
-  List<EndpointEntity> currentEndpoints = [];
-  final openIds = <String>{};
-  @override
-  int? get boundPort => running ? config.port : null;
-  @override
-  set endpoints(List<EndpointEntity> value) {
-    currentEndpoints = List.of(value);
-  }
-
-  @override
-  Future<void> start() async {
-    starts++;
-    if (startError != null) throw startError!;
-    running = true;
-  }
-
-  @override
-  Future<void> stop() async {
-    stops++;
-    running = false;
-  }
-
-  @override
-  Set<String> getOpenCircuitBreakerEndpointIds(Iterable<String> ids) =>
-      openIds.intersection(ids.toSet());
-  @override
-  void resetCircuitBreaker(String id) {
-    openIds.remove(id);
-  }
-
-  @override
-  void removeCircuitBreaker(String id) {
-    openIds.remove(id);
-  }
-}
-
-class _ClientSettings extends Fake implements ProxyClientSettingsService {
-  final ports = <int>[];
-  final athenaPorts = <int>[];
-  final raycastPorts = <int>[];
-  final clientSyncs = <ProxyClientId>[];
-  String? athenaError;
-  bool fail = false;
-  Completer<void>? barrier;
-  final entered = Completer<void>();
-  @override
-  Future<String?> updateAthena({
-    required String authToken,
-    required int port,
-  }) async {
-    expect(authToken, 'local-test-token');
-    athenaPorts.add(port);
-    return athenaError;
-  }
-
-  @override
-  Future<String?> syncClient(
-    ProxyClientId client, {
-    required String authToken,
-    required int port,
-  }) async {
-    expect(authToken, 'local-test-token');
-    clientSyncs.add(client);
-    return null;
-  }
-
-  @override
-  Future<String?> updateRaycastAgent({required int port}) async {
-    raycastPorts.add(port);
-    return null;
-  }
-
-  @override
-  Future<void> update({required String authToken, required int port}) async {
-    expect(authToken, 'local-test-token');
-    ports.add(port);
-    if (!entered.isCompleted) entered.complete();
-    await barrier?.future;
-    if (fail) throw StateError('client settings failed');
-  }
-}
-
-class _RequestLogs extends Fake implements ProxyRequestLogService {}
-
-class _Notifications extends Fake implements NotificationUtil {}
-
 void main() {
   late MemoryPreferences preferences;
   late _ClientSettings settings;
@@ -277,4 +183,99 @@ void main() {
     await changed;
     expect(controller.getOpenCircuitBreakerEndpointIds(['ep-1']), isEmpty);
   });
+}
+
+class _ClientSettings extends Fake implements ProxyClientSettingsService {
+  final ports = <int>[];
+  final athenaPorts = <int>[];
+  final raycastPorts = <int>[];
+  final clientSyncs = <ProxyClientId>[];
+  String? athenaError;
+  bool fail = false;
+  Completer<void>? barrier;
+  final entered = Completer<void>();
+  @override
+  Future<String?> syncClient(
+    ProxyClientId client, {
+    required String authToken,
+    required int port,
+  }) async {
+    expect(authToken, 'local-test-token');
+    clientSyncs.add(client);
+    return null;
+  }
+
+  @override
+  Future<void> update({required String authToken, required int port}) async {
+    expect(authToken, 'local-test-token');
+    ports.add(port);
+    if (!entered.isCompleted) entered.complete();
+    await barrier?.future;
+    if (fail) throw StateError('client settings failed');
+  }
+
+  @override
+  Future<String?> updateAthena({
+    required String authToken,
+    required int port,
+  }) async {
+    expect(authToken, 'local-test-token');
+    athenaPorts.add(port);
+    return athenaError;
+  }
+
+  @override
+  Future<String?> updateRaycastAgent({required int port}) async {
+    raycastPorts.add(port);
+    return null;
+  }
+}
+
+class _Notifications extends Fake implements NotificationUtil {}
+
+class _RequestLogs extends Fake implements ProxyRequestLogService {}
+
+class _Server extends Fake implements ProxyServerService {
+  @override
+  final ProxyServerConfig config;
+  final Object? startError;
+  int starts = 0;
+  int stops = 0;
+  bool running = false;
+  List<EndpointEntity> currentEndpoints = [];
+  final openIds = <String>{};
+  _Server(this.config, this.startError);
+  @override
+  int? get boundPort => running ? config.port : null;
+  @override
+  set endpoints(List<EndpointEntity> value) {
+    currentEndpoints = List.of(value);
+  }
+
+  @override
+  Set<String> getOpenCircuitBreakerEndpointIds(Iterable<String> ids) =>
+      openIds.intersection(ids.toSet());
+
+  @override
+  void removeCircuitBreaker(String id) {
+    openIds.remove(id);
+  }
+
+  @override
+  void resetCircuitBreaker(String id) {
+    openIds.remove(id);
+  }
+
+  @override
+  Future<void> start() async {
+    starts++;
+    if (startError != null) throw startError!;
+    running = true;
+  }
+
+  @override
+  Future<void> stop() async {
+    stops++;
+    running = false;
+  }
 }

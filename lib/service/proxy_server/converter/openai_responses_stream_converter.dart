@@ -59,11 +59,19 @@ class OpenAiResponsesSseStreamConverter implements OpenAiSseConverter {
 
   OpenAiResponsesSseStreamConverter({this.originalModel});
 
-  /// 构造时立即产出的头部事件：message_start + ping。
-  ///
-  /// 与官方 Anthropic API 行为一致：message_start 在首字节就返回。
   @override
-  List<int> initialEvents() => _writer.initialEvents(originalModel);
+  Object? get error => _error;
+
+  /// 最终 token 用量（供日志与统计），无 usage 数据时字段为 null。
+  @override
+  Map<String, int?> get finalUsage => _writer.finalUsage;
+
+  @override
+  bool get hasContentDelta => _writer.hasContentDelta;
+
+  /// 是否收到过完成信号（response.completed / incomplete / failed）。
+  @override
+  bool get isComplete => _receivedCompletionEvent;
 
   /// 处理一个上游字节块，返回转换后的 Anthropic SSE 字节。
   @override
@@ -90,23 +98,74 @@ class OpenAiResponsesSseStreamConverter implements OpenAiSseConverter {
   @override
   List<int> handleError(Object error) => _writer.handleError(error);
 
-  /// 最终 token 用量（供日志与统计），无 usage 数据时字段为 null。
+  /// 构造时立即产出的头部事件：message_start + ping。
+  ///
+  /// 与官方 Anthropic API 行为一致：message_start 在首字节就返回。
   @override
-  Map<String, int?> get finalUsage => _writer.finalUsage;
-
-  /// 是否收到过完成信号（response.completed / incomplete / failed）。
-  @override
-  bool get isComplete => _receivedCompletionEvent;
-
-  @override
-  Object? get error => _error;
-
-  @override
-  bool get hasContentDelta => _writer.hasContentDelta;
+  List<int> initialEvents() => _writer.initialEvents(originalModel);
 
   /// 取走当前累计的输出并清空缓冲。
   @override
   List<int> takeOutput() => _writer.takeOutput();
+
+  List<int> _finishSequence() {
+    _writer.finish(_stopReason, _tools.values);
+    // completed 可在 handleData 中途到达；由外层统一取走缓冲。
+    return const [];
+  }
+
+  /// function_call_arguments.delta：按 item_id 定位工具块转发参数分片。
+  void _handleFunctionCallArgumentsDelta(Map event) {
+    final itemId = event['item_id'];
+    if (itemId is! String) return;
+    final state = _tools[itemId];
+    if (state == null || !state.started || state.claudeIndex == null) return;
+
+    final delta = event['delta'];
+    if (delta is String && delta.isNotEmpty) {
+      _writer.writeEvent('content_block_delta', {
+        'type': 'content_block_delta',
+        'index': state.claudeIndex,
+        'delta': {'type': 'input_json_delta', 'partial_json': delta},
+      });
+    }
+  }
+
+  /// output_item.added：function_call item 开启对应的 tool_use block。
+  void _handleItemAdded(dynamic item) {
+    if (item is! Map || item['type'] != 'function_call') return;
+    final itemId = item['id'];
+    if (itemId is! String || itemId.isEmpty) return;
+
+    final state = _tools.putIfAbsent(itemId, ToolBlockState.new);
+    state.id =
+        (item['call_id'] is String && (item['call_id'] as String).isNotEmpty)
+        ? item['call_id'] as String
+        : itemId;
+    state.name = item['name'] is String ? item['name'] as String : null;
+    if (state.name == null || state.name!.isEmpty) return;
+
+    // 工具调用开始前先关闭已打开的 text block
+    _writer.startToolBlock(state);
+  }
+
+  /// output_item.done：function_call item 对应的 tool_use block 收尾。
+  ///
+  /// 个别上游可能跳过 added 直接发 done（纯非流式网关转流式），此时补开块。
+  void _handleItemDone(dynamic item) {
+    if (item is! Map || item['type'] != 'function_call') return;
+    final itemId = item['id'];
+    if (itemId is! String) return;
+
+    var state = _tools[itemId];
+    if (state == null || !state.started) {
+      _handleItemAdded(item);
+      state = _tools[itemId];
+      if (state == null || !state.started) return;
+    }
+
+    _writer.closeToolBlock(state);
+  }
 
   void _processLine(String rawLine) {
     var line = rawLine.trimRight();
@@ -188,65 +247,6 @@ class OpenAiResponsesSseStreamConverter implements OpenAiSseConverter {
         // reasoning_summary_part.* 等生命周期事件无需映射
         break;
     }
-  }
-
-  /// output_item.added：function_call item 开启对应的 tool_use block。
-  void _handleItemAdded(dynamic item) {
-    if (item is! Map || item['type'] != 'function_call') return;
-    final itemId = item['id'];
-    if (itemId is! String || itemId.isEmpty) return;
-
-    final state = _tools.putIfAbsent(itemId, ToolBlockState.new);
-    state.id =
-        (item['call_id'] is String && (item['call_id'] as String).isNotEmpty)
-        ? item['call_id'] as String
-        : itemId;
-    state.name = item['name'] is String ? item['name'] as String : null;
-    if (state.name == null || state.name!.isEmpty) return;
-
-    // 工具调用开始前先关闭已打开的 text block
-    _writer.startToolBlock(state);
-  }
-
-  /// function_call_arguments.delta：按 item_id 定位工具块转发参数分片。
-  void _handleFunctionCallArgumentsDelta(Map event) {
-    final itemId = event['item_id'];
-    if (itemId is! String) return;
-    final state = _tools[itemId];
-    if (state == null || !state.started || state.claudeIndex == null) return;
-
-    final delta = event['delta'];
-    if (delta is String && delta.isNotEmpty) {
-      _writer.writeEvent('content_block_delta', {
-        'type': 'content_block_delta',
-        'index': state.claudeIndex,
-        'delta': {'type': 'input_json_delta', 'partial_json': delta},
-      });
-    }
-  }
-
-  /// output_item.done：function_call item 对应的 tool_use block 收尾。
-  ///
-  /// 个别上游可能跳过 added 直接发 done（纯非流式网关转流式），此时补开块。
-  void _handleItemDone(dynamic item) {
-    if (item is! Map || item['type'] != 'function_call') return;
-    final itemId = item['id'];
-    if (itemId is! String) return;
-
-    var state = _tools[itemId];
-    if (state == null || !state.started) {
-      _handleItemAdded(item);
-      state = _tools[itemId];
-      if (state == null || !state.started) return;
-    }
-
-    _writer.closeToolBlock(state);
-  }
-
-  List<int> _finishSequence() {
-    _writer.finish(_stopReason, _tools.values);
-    // completed 可在 handleData 中途到达；由外层统一取走缓冲。
-    return const [];
   }
 
   void _updateUsage(dynamic rawUsage) {

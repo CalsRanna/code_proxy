@@ -17,20 +17,6 @@ import 'package:path/path.dart' as p;
 
 import '../../support/authenticated_http_client.dart';
 
-class _LogRepository extends Fake implements RequestLogRepository {
-  final inserted = <RequestLogEntity>[];
-
-  @override
-  Future<void> insert(RequestLogEntity log) async => inserted.add(log);
-}
-
-const _sse =
-    'event: message_start\n'
-    'data: {"type":"message_start","message":{"usage":{"input_tokens":3}}}\n\n'
-    'event: content_block_delta\n'
-    'data: {"type":"content_block_delta","delta":{"text":"hello"}}\n\n'
-    'event: message_stop\ndata: {"type":"message_stop"}\n\n';
-
 void main() {
   late Directory root;
   late Directory auditRoot;
@@ -413,4 +399,18 @@ void main() {
     );
     expect(await tempFiles(), isEmpty);
   });
+}
+
+const _sse =
+    'event: message_start\n'
+    'data: {"type":"message_start","message":{"usage":{"input_tokens":3}}}\n\n'
+    'event: content_block_delta\n'
+    'data: {"type":"content_block_delta","delta":{"text":"hello"}}\n\n'
+    'event: message_stop\ndata: {"type":"message_stop"}\n\n';
+
+class _LogRepository extends Fake implements RequestLogRepository {
+  final inserted = <RequestLogEntity>[];
+
+  @override
+  Future<void> insert(RequestLogEntity log) async => inserted.add(log);
 }
