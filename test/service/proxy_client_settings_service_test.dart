@@ -10,6 +10,7 @@ import 'package:code_proxy/service/claude_desktop_setting_service.dart';
 import 'package:code_proxy/service/pi_setting_service.dart';
 import 'package:code_proxy/service/proxy_client_settings_service.dart';
 import 'package:code_proxy/service/raycast_agent_setting_service.dart';
+import 'package:code_proxy/service/zed_setting_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -264,6 +265,72 @@ void main() {
     },
   );
 
+  test('Zed receives the actual port but never the token', () async {
+    final root = Directory('${dir.path}/.config/zed');
+    await root.create(recursive: true);
+    await File('${root.path}/settings.json').writeAsString(
+      jsonEncode({
+        'theme': 'One Dark',
+        'language_models': {
+          'anthropic_compatible': {
+            'Other': {'api_url': 'https://other.example.com'},
+          },
+        },
+      }),
+    );
+    final zed = ZedSettingService(
+      rootDirectory: root.path,
+      readModelConfig: () => DefaultModelConfig.defaultConfig,
+    );
+    service = ProxyClientSettingsService(
+      code: _CodeSettings(codeFile),
+      desktop: desktop,
+      zed: zed,
+    );
+    await service.update(authToken: 'cp-secret', port: 9100);
+    final content = await File('${root.path}/settings.json').readAsString();
+    final json = jsonDecode(content) as Map;
+    final compatible = json['language_models']['anthropic_compatible'] as Map;
+    expect(
+      compatible[ZedSettingService.providerId]['api_url'],
+      'http://127.0.0.1:9100',
+    );
+    expect(compatible['Other']['api_url'], 'https://other.example.com');
+    expect(json['theme'], 'One Dark');
+    expect(content, isNot(contains('cp-secret')));
+    expect(await codeFile.readAsString(), 'cp-secret:9100');
+    expect(await desktopFile.readAsString(), 'cp-secret:9100');
+  });
+
+  test(
+    'Zed failure preserves its file, keeps Claude committed and reports warning',
+    () async {
+      final root = Directory('${dir.path}/.config/zed');
+      await root.create(recursive: true);
+      const content = '{"language_models": [';
+      await File('${root.path}/settings.json').writeAsString(content);
+      var warnings = 0;
+      service = ProxyClientSettingsService(
+        code: _CodeSettings(codeFile),
+        desktop: desktop,
+        zed: ZedSettingService(
+          rootDirectory: root.path,
+          readModelConfig: () => DefaultModelConfig.defaultConfig,
+        ),
+        onZedSyncFailed: () async {
+          warnings++;
+        },
+      );
+      await service.update(authToken: 'cp-shared', port: 9100);
+      expect(await File('${root.path}/settings.json').readAsString(), content);
+      expect(await codeFile.readAsString(), 'cp-shared:9100');
+      expect(await desktopFile.readAsString(), 'cp-shared:9100');
+      expect(warnings, 1);
+      final error = await service.updateZed(port: 9100);
+      expect(error, contains('Zed 配置同步失败'));
+    },
+  );
+
   test('关闭的 Claude 客户端在启动同步时保持原配置不变', () async {
     final preferences = MemoryPreferences()
       ..clientEnabled[ProxyClientId.claudeCode] = false;
@@ -288,13 +355,22 @@ void main() {
     await harness.writeAsString(
       '{"settings":{"claudeApiKeyBaseUrl":"original"}}',
     );
+    final zedRoot = Directory('${dir.path}/.config/zed');
+    await zedRoot.create(recursive: true);
+    final zedSettings = File('${zedRoot.path}/settings.json');
+    await zedSettings.writeAsString('{"theme":"original"}');
     final preferences = MemoryPreferences()
       ..clientEnabled[ProxyClientId.athena] = false
       ..clientEnabled[ProxyClientId.pi] = false
-      ..clientEnabled[ProxyClientId.raycastAgent] = false;
+      ..clientEnabled[ProxyClientId.raycastAgent] = false
+      ..clientEnabled[ProxyClientId.zed] = false;
     final athena = AthenaSettingService(rootDirectory: athenaRoot.path);
     final pi = PiSettingService(rootDirectory: piRoot.path);
     final raycast = RaycastAgentSettingService(rootDirectory: raycastRoot.path);
+    final zed = ZedSettingService(
+      rootDirectory: zedRoot.path,
+      readModelConfig: () => DefaultModelConfig.defaultConfig,
+    );
     service = ProxyClientSettingsService(
       preferences: preferences,
       code: _CodeSettings(codeFile),
@@ -302,6 +378,7 @@ void main() {
       athena: athena,
       pi: pi,
       raycastAgent: raycast,
+      zed: zed,
     );
     await service.update(authToken: 'cp-shared', port: 9300);
     expect(await File(athena.settingsPath).exists(), isFalse);
@@ -310,6 +387,7 @@ void main() {
       await harness.readAsString(),
       '{"settings":{"claudeApiKeyBaseUrl":"original"}}',
     );
+    expect(await zedSettings.readAsString(), '{"theme":"original"}');
 
     expect(
       await service.syncClient(
@@ -320,6 +398,15 @@ void main() {
       isNull,
     );
     expect(await File(athena.settingsPath).exists(), isFalse);
+    expect(
+      await service.syncClient(
+        ProxyClientId.zed,
+        authToken: 'cp-shared',
+        port: 9300,
+      ),
+      isNull,
+    );
+    expect(await zedSettings.readAsString(), '{"theme":"original"}');
   });
 
   test('Claude 单客户端同步失败返回脱敏提示而不抛出', () async {

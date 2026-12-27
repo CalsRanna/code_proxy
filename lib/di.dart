@@ -15,6 +15,7 @@ import 'package:code_proxy/service/proxy_request_log_service.dart';
 import 'package:code_proxy/service/proxy_server_controller.dart';
 import 'package:code_proxy/service/raycast_agent_setting_service.dart';
 import 'package:code_proxy/service/request_log_factory.dart';
+import 'package:code_proxy/service/zed_setting_service.dart';
 import 'package:code_proxy/util/notification_util.dart';
 import 'package:code_proxy/util/shared_preference_util.dart';
 import 'package:code_proxy/view_model/dashboard_view_model.dart';
@@ -36,6 +37,7 @@ class DI {
     instance.registerLazySingleton(() => AthenaSettingService());
     instance.registerLazySingleton(() => PiSettingService());
     instance.registerLazySingleton(() => RaycastAgentSettingService());
+    instance.registerLazySingleton(() => ZedSettingService());
     instance.registerLazySingleton(
       () => ProxyClientSettingsService(
         preferences: SharedPreferenceUtil.instance,
@@ -49,6 +51,9 @@ class DI {
         raycastAgent: instance.get<RaycastAgentSettingService>(),
         onRaycastAgentSyncFailed:
             NotificationUtil.instance.showRaycastAgentSyncFailedNotification,
+        zed: instance.get<ZedSettingService>(),
+        onZedSyncFailed:
+            NotificationUtil.instance.showZedSyncFailedNotification,
       ),
     );
     instance.registerLazySingleton(

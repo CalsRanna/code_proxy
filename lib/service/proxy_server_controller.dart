@@ -132,6 +132,13 @@ class ProxyServerController {
     return _clientSettings.updateRaycastAgent(port: port);
   });
 
+  /// 与 pi 同理：Zed 的模型列表与端口来自同一份默认模型配置。
+  Future<String?> syncZedSettings() => _lifecycle.run(() async {
+    final port = _proxyServer?.boundPort;
+    if (port == null) return null;
+    return _clientSettings.updateZed(port: port);
+  });
+
   void updateProxyEndpoints(List<EndpointEntity> endpoints) {
     _endpoints = List.of(endpoints);
     _proxyServer?.endpoints = _endpoints;

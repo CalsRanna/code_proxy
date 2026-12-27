@@ -6,6 +6,7 @@ import 'package:code_proxy/service/pi_setting_service.dart';
 import 'package:code_proxy/service/proxy_settings_file.dart';
 import 'package:code_proxy/service/proxy_settings_snapshot.dart';
 import 'package:code_proxy/service/raycast_agent_setting_service.dart';
+import 'package:code_proxy/service/zed_setting_service.dart';
 import 'package:code_proxy/util/logger_util.dart';
 import 'package:code_proxy/util/shared_preference_util.dart';
 
@@ -20,6 +21,8 @@ class ProxyClientSettingsService {
   final Future<void> Function()? onPiSyncFailed;
   final RaycastAgentSettingService? raycastAgent;
   final Future<void> Function()? onRaycastAgentSyncFailed;
+  final ZedSettingService? zed;
+  final Future<void> Function()? onZedSyncFailed;
   ProxyClientSettingsService({
     SharedPreferenceUtil? preferences,
     required this.code,
@@ -30,6 +33,8 @@ class ProxyClientSettingsService {
     this.onPiSyncFailed,
     this.raycastAgent,
     this.onRaycastAgentSyncFailed,
+    this.zed,
+    this.onZedSyncFailed,
   }) : preferences = preferences ?? SharedPreferenceUtil.instance;
 
   /// 单独同步一个客户端；设置页重新开启或点击「立即同步」时使用。
@@ -60,6 +65,8 @@ class ProxyClientSettingsService {
         return updatePi(authToken: authToken, port: port);
       case ProxyClientId.raycastAgent:
         return updateRaycastAgent(port: port);
+      case ProxyClientId.zed:
+        return updateZed(port: port);
     }
   }
 
@@ -141,6 +148,29 @@ class ProxyClientSettingsService {
     }
   }
 
+  /// Zed 只同步 Provider 地址与模型列表；API Key 由用户在 Zed 设置里粘贴
+  /// 一次（Zed 存在系统钥匙串里，不写入 settings.json）。
+  Future<String?> updateZed({required int port}) async {
+    if (!await preferences.getProxyClientEnabled(ProxyClientId.zed)) {
+      return null;
+    }
+    try {
+      await zed?.updateProxySetting(port: port);
+      return null;
+    } catch (error) {
+      // settings.json 由用户手写，解析异常可能包含其片段，只报告类型。
+      LoggerUtil.instance.w(
+        'Failed to sync Zed settings (${error.runtimeType})',
+      );
+      try {
+        await onZedSyncFailed?.call();
+      } catch (_) {
+        LoggerUtil.instance.w('Failed to notify about Zed settings');
+      }
+      return 'Zed 配置同步失败，请检查 Zed settings.json 的格式和写入权限。';
+    }
+  }
+
   Future<String?> _syncClaude(
     ProxyClientId client,
     Future<void> Function() write,
@@ -189,5 +219,6 @@ class ProxyClientSettingsService {
     await updateAthena(authToken: authToken, port: port);
     await updatePi(authToken: authToken, port: port);
     await updateRaycastAgent(port: port);
+    await updateZed(port: port);
   }
 }

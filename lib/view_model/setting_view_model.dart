@@ -379,6 +379,10 @@ class SettingViewModel {
       final error = await _proxy.syncRaycastAgentSettings();
       if (error != null) syncErrors.add(error);
     }
+    if (clientEnabled[ProxyClientId.zed]!.value) {
+      final error = await _proxy.syncZedSettings();
+      if (error != null) syncErrors.add(error);
+    }
     return syncErrors.isEmpty ? null : '默认模型配置已保存。${syncErrors.join(' ')}';
   }
 

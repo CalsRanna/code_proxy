@@ -7,7 +7,8 @@ enum ProxyClientId {
   claudeDesktop,
   athena,
   pi,
-  raycastAgent;
+  raycastAgent,
+  zed;
 
   String get label => switch (this) {
     ProxyClientId.claudeCode => 'Claude Code',
@@ -15,5 +16,6 @@ enum ProxyClientId {
     ProxyClientId.athena => 'Athena',
     ProxyClientId.pi => 'pi',
     ProxyClientId.raycastAgent => 'Raycast Agent',
+    ProxyClientId.zed => 'Zed',
   };
 }

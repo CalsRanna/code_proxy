@@ -22,6 +22,7 @@ String _mark(ProxyClientId client) => switch (client) {
   ProxyClientId.athena => 'AT',
   ProxyClientId.pi => 'π',
   ProxyClientId.raycastAgent => 'RA',
+  ProxyClientId.zed => 'ZD',
 };
 
 String _syncPath(ProxyClientId client) => switch (client) {
@@ -30,6 +31,7 @@ String _syncPath(ProxyClientId client) => switch (client) {
   ProxyClientId.athena => '~/.athena/providers/code-proxy.yaml',
   ProxyClientId.pi => '~/.pi/agent/models.json',
   ProxyClientId.raycastAgent => 'harness.json · 仅同步 Base URL',
+  ProxyClientId.zed => '~/.config/zed/settings.json',
 };
 
 class ClientSettingsTab extends StatefulWidget {
@@ -734,6 +736,24 @@ class _ClientSettingsTabState extends State<ClientSettingsTab> {
           ),
           _ClientNote(
             text: 'Raycast Agents 正在运行并覆盖 harness.json 时，端口变化后需重启它以重新同步。',
+          ),
+        ];
+      case ProxyClientId.zed:
+        return [
+          const _ClientFactRow(label: 'Provider', value: 'Code Proxy'),
+          const _ClientFactRow(label: '协议', value: 'Anthropic Messages'),
+          const _ClientFactRow(label: '模型能力', value: '工具调用与图像输入'),
+          _ClientActionRow(
+            title: 'API Key 需手动粘贴一次',
+            description:
+                'Zed 将 Key 存在系统钥匙串中，本应用不会写入 settings.json。复制后在 Zed 的 LLM Providers 设置（agent: open settings）中粘贴即可长期有效。',
+            action: ShadButton.outline(
+              onPressed: enabled ? () => _copyApiKey(context) : null,
+              child: const Text('复制 API Key'),
+            ),
+          ),
+          const _ClientNote(
+            text: '重写 settings.json 会丢失手写注释与排版；内容未变化时不会重写。写入后 Zed 会重新加载配置。',
           ),
         ];
     }

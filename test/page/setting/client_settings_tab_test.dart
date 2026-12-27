@@ -36,6 +36,7 @@ void main() {
       'Athena',
       'pi',
       'Raycast Agent',
+      'Zed',
       '其他 Anthropic 兼容客户端：手动填写上方的 Base URL 与 API Key 即可接入。',
     ]) {
       expect(find.text(client), findsOneWidget);

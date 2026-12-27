@@ -38,6 +38,7 @@ void main() {
       expect(proxy.athenaSyncs, 1);
       expect(proxy.piSyncs, 1);
       expect(proxy.raycastSyncs, 1);
+      expect(proxy.zedSyncs, 1);
       expect(proxy.restarts, 0);
       proxy.athenaError = 'Athena 配置同步失败';
       expect(
@@ -59,6 +60,13 @@ void main() {
         contains('Raycast Agent 配置同步失败'),
       );
       expect(proxy.raycastSyncs, 4);
+      proxy.raycastError = null;
+      proxy.zedError = 'Zed 配置同步失败';
+      expect(
+        await settings.updateDefaultModelMapping(values),
+        contains('Zed 配置同步失败'),
+      );
+      expect(proxy.zedSyncs, 5);
     },
   );
 
@@ -116,6 +124,7 @@ void main() {
     expect(proxy.athenaSyncs, 0);
     expect(proxy.piSyncs, 0);
     expect(proxy.raycastSyncs, 0);
+    expect(proxy.zedSyncs, 0);
   });
 
   test(
@@ -245,6 +254,8 @@ class _Proxy extends Fake implements ProxyServerController {
   String? piError;
   int raycastSyncs = 0;
   String? raycastError;
+  int zedSyncs = 0;
+  String? zedError;
   final clientSyncs = <ProxyClientId>[];
   String? clientSyncError;
   bool fail = false;
@@ -276,5 +287,11 @@ class _Proxy extends Fake implements ProxyServerController {
   Future<String?> syncRaycastAgentSettings() async {
     raycastSyncs++;
     return raycastError;
+  }
+
+  @override
+  Future<String?> syncZedSettings() async {
+    zedSyncs++;
+    return zedError;
   }
 }

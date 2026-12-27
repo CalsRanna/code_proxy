@@ -61,6 +61,8 @@ void main() {
       expect(settings.athenaPorts, [9001]);
       expect(await controller.syncRaycastAgentSettings(), isNull);
       expect(settings.raycastPorts, [9001]);
+      expect(await controller.syncZedSettings(), isNull);
+      expect(settings.zedPorts, [9001]);
       expect(servers.last.running, isTrue);
     },
   );
@@ -189,6 +191,7 @@ class _ClientSettings extends Fake implements ProxyClientSettingsService {
   final ports = <int>[];
   final athenaPorts = <int>[];
   final raycastPorts = <int>[];
+  final zedPorts = <int>[];
   final clientSyncs = <ProxyClientId>[];
   String? athenaError;
   bool fail = false;
@@ -227,6 +230,12 @@ class _ClientSettings extends Fake implements ProxyClientSettingsService {
   @override
   Future<String?> updateRaycastAgent({required int port}) async {
     raycastPorts.add(port);
+    return null;
+  }
+
+  @override
+  Future<String?> updateZed({required int port}) async {
+    zedPorts.add(port);
     return null;
   }
 }

@@ -87,6 +87,16 @@ class NotificationUtil {
     );
   }
 
+  Future<void> showZedSyncFailedNotification() async {
+    final enabled = await SharedPreferenceUtil.instance
+        .getNotificationEnabled();
+    if (!enabled) return;
+    await _showNotification(
+      title: 'Zed 配置同步失败',
+      body: '代理已启动，请检查 Zed 的 settings.json 格式和写入权限后重试。',
+    );
+  }
+
   /// 点击通知时打开主窗口（全局回调）
   void _onNotificationResponse(NotificationResponse response) {
     WindowUtil.instance.show();

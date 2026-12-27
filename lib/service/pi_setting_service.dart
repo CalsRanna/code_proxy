@@ -6,6 +6,7 @@ import 'package:code_proxy/model/model_pricing_entity.dart';
 import 'package:code_proxy/service/default_model_config_service.dart';
 import 'package:code_proxy/service/model_pricing_service.dart';
 import 'package:code_proxy/service/proxy_settings_file.dart';
+import 'package:code_proxy/util/jsonc_util.dart';
 import 'package:code_proxy/util/model_display_name_util.dart';
 import 'package:code_proxy/util/path_util.dart';
 import 'package:path/path.dart' as p;
@@ -121,7 +122,7 @@ class PiSettingService {
     if (content.trim().isEmpty) return <String, dynamic>{};
 
     try {
-      final decoded = jsonDecode(_stripJsonComments(content));
+      final decoded = jsonDecode(stripJsoncComments(content));
       if (decoded is! Map) {
         throw const FormatException('root value must be a JSON object');
       }
@@ -132,16 +133,4 @@ class PiSettingService {
       );
     }
   }
-
-  /// pi 读取 models.json 时会剥掉 `//` 行注释与尾逗号，这里做同样处理，
-  /// 否则用户带注释的文件会被误判为损坏而无法同步。
-  static String _stripJsonComments(String input) => input
-      .replaceAllMapped(
-        RegExp(r'"(?:\\.|[^"\\])*"|//[^\n]*'),
-        (match) => match[0]!.startsWith('"') ? match[0]! : '',
-      )
-      .replaceAllMapped(
-        RegExp(r'"(?:\\.|[^"\\])*"|,(\s*[}\]])'),
-        (match) => match[1] ?? (match[0]!.startsWith('"') ? match[0]! : ''),
-      );
 }
