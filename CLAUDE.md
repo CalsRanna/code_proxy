@@ -61,7 +61,7 @@ CI（`.github/workflows/ci.yml`）锁定 Flutter 3.47.8，顺序执行 `pub get 
 
 - `~/.code_proxy/default_model.yaml` 保存四个族（fable / opus / sonnet / haiku）的**真实模型 ID**。`DefaultModelConfig.familyFields` 是唯一事实源，设置页、`/v1/models`、mapper、yaml 序列化都遍历它；新增族只需追加一行。
 - `/v1/models` 返回这些 ID，客户端通过网关模型发现取得后原样回传；mapper 仅在请求模型**精确等于**某族默认 ID 时替换为当前端点该族的映射，端点未配置则透传，其它模型名一律不推断。
-- Claude Code 侧不再写任何 `ANTHROPIC_DEFAULT_*_MODEL` 哨兵，只写 `CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY=1`；旧哨兵值由 `ClaudeCodeSettingService` 主动清理。不要重新引入哨兵方案。
+- Claude Code 侧写 `CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY=1`，并把 `ANTHROPIC_DEFAULT_FABLE_MODEL` / `ANTHROPIC_DEFAULT_OPUS_MODEL` / `ANTHROPIC_DEFAULT_SONNET_MODEL` / `ANTHROPIC_DEFAULT_HAIKU_MODEL` 写成 `default_model.yaml` 中对应的真实模型 ID（不是旧哨兵值），让 CLI 内置别名（`fable` / `opus` / `sonnet` / `haiku`）解析到代理提供的入口 ID，与网关模型发现并存；保存默认模型后由设置页同步重写。旧哨兵值（变量名自身、`claude-*-proxy`）仍由 `ClaudeCodeSettingService` 清理/覆盖，`fable` 为空时删除对应变量。不要重新引入哨兵方案。
 
 ### 客户端配置写入
 

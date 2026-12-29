@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:code_proxy/model/default_model_config.dart';
 import 'package:code_proxy/service/claude_code_setting_service.dart';
 import 'package:code_proxy/service/claude_desktop_setting_service.dart';
 import 'package:code_proxy/service/proxy_audit_service.dart';
@@ -434,12 +435,12 @@ void main() {
     expect(serializedHeaders, isNot(contains('client-secret')));
   });
 
-  test('CLI 配置启用模型发现且清理旧哨兵 env', () async {
+  test('CLI 配置启用模型发现并按默认模型写入别名 env', () async {
     final settingsFile = File(p.join(tempDirectory.path, 'settings.json'));
     // 模拟升级前残留：
     // - 最早形态哨兵(值=变量名)
     // - 2026-09 哨兵方案写入的 claude-*-proxy 值
-    // - 用户自定义真实值(应保留)
+    // - 用户自定义真实值(同步时以 default_model 为准覆盖)
     // - 旧派生显示名(应清理)
     await settingsFile.writeAsString(
       jsonEncode({
@@ -451,9 +452,16 @@ void main() {
         },
       }),
     );
+    const modelConfig = DefaultModelConfig(
+      fableModel: 'claude-fable-5-2',
+      opusModel: 'claude-opus-5-6',
+      sonnetModel: 'claude-sonnet-5-6',
+      haikuModel: 'claude-haiku-5-5',
+    );
 
     await ClaudeCodeSettingService(
       settingsPath: settingsFile.path,
+      readModelConfig: () => modelConfig,
     ).updateProxySetting(authToken: 'cp-test-token', port: 9123);
 
     final codeJson =
@@ -462,12 +470,79 @@ void main() {
 
     // 模型发现默认启用：CLI 经 GET /v1/models 获取模型列表
     expect(env['CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY'], '1');
-    // 值=变量名 与 claude-*-proxy 哨兵值均被清理
-    expect(env, isNot(contains('ANTHROPIC_DEFAULT_OPUS_MODEL')));
-    expect(env, isNot(contains('ANTHROPIC_DEFAULT_SONNET_MODEL')));
-    // 用户自定义的真实模型名保留
-    expect(env['ANTHROPIC_DEFAULT_HAIKU_MODEL'], 'claude-haiku-4-5-20251001');
+    // 旧哨兵与自定义值都被 default_model 的真实入口 ID 覆盖
+    expect(env['ANTHROPIC_DEFAULT_FABLE_MODEL'], 'claude-fable-5-2');
+    expect(env['ANTHROPIC_DEFAULT_OPUS_MODEL'], 'claude-opus-5-6');
+    expect(env['ANTHROPIC_DEFAULT_SONNET_MODEL'], 'claude-sonnet-5-6');
+    expect(env['ANTHROPIC_DEFAULT_HAIKU_MODEL'], 'claude-haiku-5-5');
     // 旧派生显示名被清理
     expect(env, isNot(contains('ANTHROPIC_DEFAULT_HAIKU_MODEL_NAME')));
+  });
+
+  test('默认模型变化后别名 env 跟随更新，空 fable 被删除', () async {
+    final settingsFile = File(p.join(tempDirectory.path, 'settings.json'));
+    var modelConfig = const DefaultModelConfig(
+      fableModel: 'claude-fable-5-1',
+      opusModel: 'claude-opus-5-5',
+      sonnetModel: 'claude-sonnet-5-5',
+      haikuModel: 'claude-haiku-5-5',
+    );
+    final service = ClaudeCodeSettingService(
+      settingsPath: settingsFile.path,
+      readModelConfig: () => modelConfig,
+    );
+
+    await service.updateProxySetting(authToken: 'cp-test-token', port: 9123);
+    var env =
+        (jsonDecode(await settingsFile.readAsString())
+                as Map<String, dynamic>)['env']
+            as Map<String, dynamic>;
+    expect(env['ANTHROPIC_DEFAULT_FABLE_MODEL'], 'claude-fable-5-1');
+    expect(env['ANTHROPIC_DEFAULT_OPUS_MODEL'], 'claude-opus-5-5');
+    expect(env['ANTHROPIC_DEFAULT_SONNET_MODEL'], 'claude-sonnet-5-5');
+
+    modelConfig = const DefaultModelConfig(
+      opusModel: 'claude-opus-5-6',
+      sonnetModel: 'claude-sonnet-5-6',
+      haikuModel: 'claude-haiku-5-5',
+    );
+    await service.updateProxySetting(authToken: 'cp-test-token', port: 9123);
+    env =
+        (jsonDecode(await settingsFile.readAsString())
+                as Map<String, dynamic>)['env']
+            as Map<String, dynamic>;
+    expect(env['ANTHROPIC_DEFAULT_FABLE_MODEL'], isNull);
+    expect(env, isNot(contains('ANTHROPIC_DEFAULT_FABLE_MODEL')));
+    expect(env['ANTHROPIC_DEFAULT_OPUS_MODEL'], 'claude-opus-5-6');
+    expect(env['ANTHROPIC_DEFAULT_SONNET_MODEL'], 'claude-sonnet-5-6');
+  });
+
+  test('default_model 未加载时清理旧哨兵且不写别名 env', () async {
+    final settingsFile = File(p.join(tempDirectory.path, 'settings.json'));
+    await settingsFile.writeAsString(
+      jsonEncode({
+        'env': {
+          'ANTHROPIC_DEFAULT_OPUS_MODEL': 'ANTHROPIC_DEFAULT_OPUS_MODEL',
+          'ANTHROPIC_DEFAULT_SONNET_MODEL': 'claude-sonnet-proxy',
+          'ANTHROPIC_DEFAULT_HAIKU_MODEL': 'claude-haiku-4-5-20251001',
+        },
+      }),
+    );
+
+    await ClaudeCodeSettingService(
+      settingsPath: settingsFile.path,
+      readModelConfig: () => throw ModelConfigException('配置未加载'),
+    ).updateProxySetting(authToken: 'cp-test-token', port: 9123);
+
+    final codeJson =
+        jsonDecode(await settingsFile.readAsString()) as Map<String, dynamic>;
+    final env = codeJson['env'] as Map<String, dynamic>;
+    expect(env['ANTHROPIC_AUTH_TOKEN'], 'cp-test-token');
+    expect(env['CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY'], '1');
+    expect(env, isNot(contains('ANTHROPIC_DEFAULT_OPUS_MODEL')));
+    expect(env, isNot(contains('ANTHROPIC_DEFAULT_SONNET_MODEL')));
+    // 未加载时不覆盖用户自定义值，也不写入 fable
+    expect(env['ANTHROPIC_DEFAULT_HAIKU_MODEL'], 'claude-haiku-4-5-20251001');
+    expect(env, isNot(contains('ANTHROPIC_DEFAULT_FABLE_MODEL')));
   });
 }

@@ -1,25 +1,35 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:code_proxy/model/default_model_config.dart';
+import 'package:code_proxy/service/default_model_config_service.dart';
 import 'package:code_proxy/service/proxy_settings_file.dart';
 import 'package:code_proxy/util/path_util.dart';
 import 'package:code_proxy/util/shared_preference_util.dart';
 import 'package:path/path.dart';
 
+/// 管理 Claude Code CLI 的 `~/.claude/settings.json`。
+///
+/// 模型入口:写入网关模型发现开关,并把四个内置别名的目标模型 env 写成
+/// `default_model.yaml` 中的真实模型 ID(不是 2026-09 已退役的哨兵值),
+/// 让 CLI 内置别名(opus / sonnet / haiku / fable)解析到代理提供的入口
+/// ID。别名 env 与网关模型发现并存,同一份配置适配所有端点。
 class ClaudeCodeSettingService {
-  /// 已停用的哨兵 env 键(2026-09 前写入):
-  /// - 值=变量名自身(最早形态)→ 删除,入口已统一为模型发现
-  /// - 值=claude-*-proxy(2026-09 哨兵方案形态)→ 删除,哨兵已整体退役
-  /// - 值=其他(用户自定义真实模型名)→ 保留,不碰用户配置
-  static const _deprecatedSentinelKeys = {
+  /// 内置别名 env 键(2026-09 前用于写入哨兵,现写入真实模型 ID):
+  /// - 值=变量名自身(最早形态)或 claude-*-proxy(旧哨兵方案形态)→ 清理,
+  ///   随后若 default_model 已加载会被新值覆盖
+  /// - 其余值每次同步都以 default_model 为准覆盖
+  static const _aliasModelEnvKeys = {
+    'ANTHROPIC_DEFAULT_FABLE_MODEL',
     'ANTHROPIC_DEFAULT_HAIKU_MODEL',
     'ANTHROPIC_DEFAULT_OPUS_MODEL',
     'ANTHROPIC_DEFAULT_SONNET_MODEL',
   };
 
-  /// 2026-09 哨兵方案曾写入的三个哨兵值。哨兵文件已删除,此处为残留清理
-  /// 所需的最小字面量集合(仅用于判断删除,不再是任何兼容解译)。
+  /// 2026-09 哨兵方案曾写入的哨兵值。哨兵已整体退役,此处为残留清理
+  /// 所需的最小字面量集合(仅用于判断清理,不再是任何兼容解译)。
   static const _retiredSentinelValues = {
+    'claude-fable-proxy',
     'claude-haiku-proxy',
     'claude-sonnet-proxy',
     'claude-opus-proxy',
@@ -37,7 +47,7 @@ class ClaudeCodeSettingService {
 
   /// 网关模型发现开关:CLI 从代理 GET /v1/models 获取模型列表
   /// (id = default_model 真实模型 ID),请求携带发现列表 id,由
-  /// ProxyServerModelMapper 映射到端点实际模型 —— 不依赖任何 env 哨兵。
+  /// ProxyServerModelMapper 映射到端点实际模型。
   static const _gatewayModelDiscoveryEnvKey =
       'CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY';
 
@@ -45,14 +55,20 @@ class ClaudeCodeSettingService {
 
   final String _settingsPath;
 
-  ClaudeCodeSettingService({String? settingsPath})
-    : _settingsPath =
-          settingsPath ??
-          join(
-            PathUtil.instance.getHomeDirectory(),
-            '.claude',
-            'settings.json',
-          );
+  final DefaultModelConfig Function() _readModelConfig;
+
+  ClaudeCodeSettingService({
+    String? settingsPath,
+    DefaultModelConfig Function()? readModelConfig,
+  }) : _settingsPath =
+           settingsPath ??
+           join(
+             PathUtil.instance.getHomeDirectory(),
+             '.claude',
+             'settings.json',
+           ),
+       _readModelConfig =
+           readModelConfig ?? (() => DefaultModelConfigService.instance.config);
 
   List<String> get managedFilePaths => [_settingsPath];
 
@@ -91,6 +107,7 @@ class ClaudeCodeSettingService {
     final deepLinkRegistration = await instance.getDeepLinkRegistration();
     final aiCommitAttribution = await instance.getAiCommitAttribution();
     final token = authToken ?? await instance.getOrCreateProxyAuthToken();
+    final modelConfig = _tryReadModelConfig();
 
     final file = File(_settingsPath);
     await file.parent.create(recursive: true);
@@ -115,9 +132,8 @@ class ClaudeCodeSettingService {
     // 代价：代理没有运行时,CLI 模型选择器可能为空或回退内置默认。
     env[_gatewayModelDiscoveryEnvKey] = '1';
 
-    // 清理旧哨兵(值=变量名自身 或 2026-09 哨兵值)与旧派生显示名;
-    // 用户自定义真实模型名保留。
-    for (final key in _deprecatedSentinelKeys) {
+    // 清理旧哨兵(值=变量名自身 或 2026-09 哨兵值)与旧派生显示名。
+    for (final key in _aliasModelEnvKeys) {
       if (env[key] == key || _retiredSentinelValues.contains(env[key])) {
         env.remove(key);
       }
@@ -127,6 +143,11 @@ class ClaudeCodeSettingService {
     }
     for (final key in _retiredKeys) {
       if (env[key] == key) env.remove(key);
+    }
+    // 让 CLI 内置别名解析到代理提供的入口 ID。每次同步都以 default_model
+    // 为准覆盖;配置未加载时保留现有值,不阻断其它 env 写入。
+    if (modelConfig != null) {
+      _writeAliasModelEnv(env, modelConfig);
     }
     env['API_TIMEOUT_MS'] = apiTimeout;
     env['CLAUDE_CODE_ATTRIBUTION_HEADER'] = clientAttribution ? 1 : 0;
@@ -161,6 +182,35 @@ class ClaudeCodeSettingService {
 
     final json = JsonEncoder.withIndent('  ').convert(existing);
     await ProxySettingsFile.write(file, utf8.encode(json));
+  }
+
+  /// 读取 default_model 配置;未加载或读取失败时返回 null。
+  DefaultModelConfig? _tryReadModelConfig() {
+    try {
+      return _readModelConfig();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// 将四个内置别名 env 写成 default_model 的真实模型 ID;空值删除。
+  static void _writeAliasModelEnv(
+    Map<String, dynamic> env,
+    DefaultModelConfig config,
+  ) {
+    final aliasModels = {
+      'ANTHROPIC_DEFAULT_FABLE_MODEL': config.fableModel,
+      'ANTHROPIC_DEFAULT_HAIKU_MODEL': config.haikuModel,
+      'ANTHROPIC_DEFAULT_OPUS_MODEL': config.opusModel,
+      'ANTHROPIC_DEFAULT_SONNET_MODEL': config.sonnetModel,
+    };
+    for (final MapEntry(key: key, value: modelId) in aliasModels.entries) {
+      if (modelId.isEmpty) {
+        env.remove(key);
+      } else {
+        env[key] = modelId;
+      }
+    }
   }
 
   static Future<Map<String, dynamic>> _readJsonObject(File file) async {

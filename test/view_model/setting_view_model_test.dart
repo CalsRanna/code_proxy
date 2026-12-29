@@ -25,7 +25,12 @@ void main() {
     'saving default models syncs Athena and pi after persistence without restarting',
     () async {
       final modelConfig = _ModelConfig();
-      settings = createSettingViewModel(proxy: proxy, modelConfig: modelConfig);
+      final codeSettings = _CountingCodeSettings();
+      settings = createSettingViewModel(
+        proxy: proxy,
+        modelConfig: modelConfig,
+        codeSettings: codeSettings,
+      );
       final values = {
         'fable': 'fable-new',
         'opus': 'opus-new',
@@ -35,6 +40,7 @@ void main() {
       expect(await settings.updateDefaultModelMapping(values), isNull);
       expect(modelConfig.saved!.sonnetModel, 'sonnet-new');
       expect(settings.defaultModelValues['sonnet']!.value, 'sonnet-new');
+      expect(codeSettings.updates, 1);
       expect(proxy.athenaSyncs, 1);
       expect(proxy.piSyncs, 1);
       expect(proxy.raycastSyncs, 1);
@@ -45,6 +51,7 @@ void main() {
         await settings.updateDefaultModelMapping(values),
         contains('默认模型配置已保存'),
       );
+      expect(codeSettings.updates, 2);
       expect(proxy.athenaSyncs, 2);
       proxy.athenaError = null;
       proxy.piError = 'pi 配置同步失败';
@@ -52,6 +59,7 @@ void main() {
         await settings.updateDefaultModelMapping(values),
         contains('pi 配置同步失败'),
       );
+      expect(codeSettings.updates, 3);
       expect(proxy.piSyncs, 3);
       proxy.piError = null;
       proxy.raycastError = 'Raycast Agent 配置同步失败';
@@ -59,6 +67,7 @@ void main() {
         await settings.updateDefaultModelMapping(values),
         contains('Raycast Agent 配置同步失败'),
       );
+      expect(codeSettings.updates, 4);
       expect(proxy.raycastSyncs, 4);
       proxy.raycastError = null;
       proxy.zedError = 'Zed 配置同步失败';
@@ -69,6 +78,33 @@ void main() {
       expect(proxy.zedSyncs, 5);
     },
   );
+
+  test('保存默认模型只在 Claude Code 启用时同步，失败返回可见提示', () async {
+    final modelConfig = _ModelConfig();
+    final codeSettings = _CountingCodeSettings();
+    settings = createSettingViewModel(
+      proxy: proxy,
+      preferences: preferences,
+      modelConfig: modelConfig,
+      codeSettings: codeSettings,
+    );
+    final values = {
+      'fable': 'fable-new',
+      'opus': 'opus-new',
+      'sonnet': 'sonnet-new',
+      'haiku': 'haiku-new',
+    };
+    await settings.setClientEnabled(ProxyClientId.claudeCode, false);
+    expect(await settings.updateDefaultModelMapping(values), isNull);
+    expect(codeSettings.updates, 0);
+
+    await settings.setClientEnabled(ProxyClientId.claudeCode, true);
+    codeSettings.fail = true;
+    final message = await settings.updateDefaultModelMapping(values);
+    expect(codeSettings.updates, 1);
+    expect(message, contains('默认模型配置已保存'));
+    expect(message, contains('Claude Code 配置同步失败'));
+  });
 
   test('关闭客户端只记录状态，重新开启和手动同步才调用代理', () async {
     expect(
@@ -208,6 +244,7 @@ class _Audit extends Fake implements ProxyAuditService {
 
 class _CountingCodeSettings extends Fake implements ClaudeCodeSettingService {
   int updates = 0;
+  bool fail = false;
   @override
   Future<void> updateProxySetting({
     String? authToken,
@@ -215,6 +252,7 @@ class _CountingCodeSettings extends Fake implements ClaudeCodeSettingService {
     bool? backgroundDataCollection,
   }) async {
     updates++;
+    if (fail) throw StateError('write failed');
   }
 }
 

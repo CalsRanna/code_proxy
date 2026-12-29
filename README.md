@@ -54,6 +54,7 @@ Code Proxy 在本机 `127.0.0.1` 上启动一个 HTTP 代理服务器，并自�
 
 - 代理本地应答 `GET /v1/models`，返回全局默认模型配置中的模型 ID，Claude Code / Claude Desktop 通过网关模型发现取得后原样回传。
 - 请求中的模型名若等于全局默认某族的 ID，则替换为当前端点该族配置的实际模型；端点未配置时原样透传，其他模型名不做推断。
+- Claude Code 侧同时写入 `CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY=1`，并把 `ANTHROPIC_DEFAULT_FABLE_MODEL` / `ANTHROPIC_DEFAULT_OPUS_MODEL` / `ANTHROPIC_DEFAULT_SONNET_MODEL` / `ANTHROPIC_DEFAULT_HAIKU_MODEL` 设为全局默认模型中对应的真实模型 ID（不是旧哨兵值），让 CLI 内置别名（`opus` 等）也解析到代理入口 ID；保存默认模型后会同步更新。
 - 全局默认模型存放在 `~/.code_proxy/default_model.yaml`，可在设置页编辑，也可直接修改文件。
 
 ### 协议转换

@@ -367,6 +367,20 @@ class SettingViewModel {
       return '保存配置失败: $error';
     }
     final syncErrors = <String>[];
+    // 内置别名的目标模型 env 取自 default_model,保存后同步重写。
+    if (clientEnabled[ProxyClientId.claudeCode]!.value) {
+      try {
+        await _codeSettings.updateProxySetting();
+      } catch (error) {
+        // 异常可能包含原配置片段,只记录类型并返回笼统提示。
+        LoggerUtil.instance.w(
+          'Failed to sync Claude Code settings (${error.runtimeType})',
+        );
+        syncErrors.add(
+          'Claude Code 配置同步失败，请检查 ~/.claude/settings.json 的格式和写入权限。',
+        );
+      }
+    }
     if (clientEnabled[ProxyClientId.athena]!.value) {
       final error = await _proxy.syncAthenaSettings();
       if (error != null) syncErrors.add(error);
