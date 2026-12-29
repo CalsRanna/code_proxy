@@ -62,7 +62,7 @@ class SharedPreferenceUtil {
   }
 
   Future<int> getAuditRetainDays() async {
-    return (await _preferences).getInt(_keyAuditRetainDays) ?? 14;
+    return (await _preferences).getInt(_keyAuditRetainDays) ?? 3;
   }
 
   /// Auto mode 服务端检查（ON = 由上游供应商裁决 Auto mode 的动作）。

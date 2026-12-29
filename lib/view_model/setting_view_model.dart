@@ -40,7 +40,7 @@ class SettingViewModel {
   final autoModeServerChecks = signal(true);
   final aiCommitAttribution = signal(true);
   final size = signal(0);
-  final auditRetainDays = signal(14);
+  final auditRetainDays = signal(3);
   final version = signal('');
   final autoLaunch = signal(false);
   final pricingLastUpdated = signal<String>('未加载');

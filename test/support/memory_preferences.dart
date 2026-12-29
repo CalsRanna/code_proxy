@@ -7,7 +7,7 @@ class MemoryPreferences extends Fake implements SharedPreferenceUtil {
   int timeout = 600000;
   int threshold = 5;
   int recoveryMs = 60000;
-  int auditDays = 14;
+  int auditDays = 3;
   final Map<ProxyClientId, bool> clientEnabled = {};
   bool backgroundDataCollection = false;
   bool clientAttribution = true;
